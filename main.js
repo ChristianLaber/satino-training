@@ -1,0 +1,1808 @@
+// Satino brand training – reference implementation (beta: Module 0 lobby, Module 1 brand archive, the Satino house in between)
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const gsap = window.gsap;
+const SHOW_REVIEW_NOTES = true;
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const T = await (await fetch('texts.json')).json();
+const PINK = '#e1007d';
+const PINK_C = new THREE.Color(PINK);
+const V3 = THREE.Vector3;
+let R = null; // the room the player is in (lobby or archive)
+
+// ======================================================================
+// Stage, renderer, scene
+// ======================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.25;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+let SCALE = 1;
+function fit() {
+  SCALE = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `scale(${SCALE})`;
+  stage.style.left = `${(innerWidth - 1920 * SCALE) / 2}px`;
+  stage.style.top = `${(innerHeight - 1080 * SCALE) / 2}px`;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * SCALE);
+  renderer.setSize(1920, 1080, false);
+}
+addEventListener('resize', fit);
+fit();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#f1eeea');
+const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(16.5, 1920 / 1080, 0.5, 100);
+
+await document.fonts.load('700 40px Nexa');
+await document.fonts.load('300 40px Nexa');
+
+// ======================================================================
+// Helpers: canvas textures and text
+// ======================================================================
+function canvasTex(w, h, draw, flip = false) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.flipY = flip; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+function wrapLines(g, text, maxW) {
+  const words = text.split(' '); const lines = []; let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line); return lines;
+}
+function wrap(g, text, x, y, maxW, lh) { const ls = wrapLines(g, text, maxW); ls.forEach((l, i) => g.fillText(l, x, y + i * lh)); return y + ls.length * lh; }
+const logoImg = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = 'models/satino_logo_medium_pink.svg'; });
+function tinted(img, color, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, h); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, w, h); return c;
+}
+const LOGO_AR = 61.1 / 249.6;
+
+// ======================================================================
+// Room prints (texts from the script)
+// ======================================================================
+const brassBg = (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#d2b578'); gr.addColorStop(0.5, '#c4a467'); gr.addColorStop(1, '#b59255');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.globalAlpha = 0.08; for (let i = 0; i < 900; i++) { g.fillStyle = i % 2 ? '#fff' : '#5a4320'; g.fillRect(0, Math.random() * h, w, 1); } g.globalAlpha = 1;
+};
+// brass plaque: the mission is engraved; the positioning gets engraved in the wall step (reveal 0..1)
+const plaqueBrass = (() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1067; brassBg(c.getContext('2d'), 1600, 1067); return c; })();
+const plaqueTex = canvasTex(1600, 1067, () => {});
+function drawPlaque(reveal = 0) {
+  const g = plaqueTex.image.getContext('2d'), w = 1600, h = 1067; g.drawImage(plaqueBrass, 0, 0);
+  const engrave = (fn) => { for (const [col, dy] of [['rgba(255,240,200,0.55)', 2], ['#2a1d0b', 0]]) { g.fillStyle = col; fn(dy); } };
+  engrave((dy) => { g.font = '700 74px Nexa'; g.fillText(T.M1_WALL_MISSION_H, 100, 150 + dy); g.font = '700 54px Nexa'; wrap(g, T.M1_WALL_MISSION, 100, 245 + dy, w - 200, 70); });
+  if (reveal > 0) {
+    g.save(); g.beginPath(); g.rect(0, 0, 100 + (w - 160) * reveal, h); g.clip();
+    g.fillStyle = 'rgba(42,29,11,0.35)'; g.fillRect(100, 468, w - 200, 4);
+    engrave((dy) => { g.font = '700 60px Nexa'; g.fillText(T.M1_WALL_POS_H, 100, 580 + dy); g.font = '700 54px Nexa'; g.fillText(T.M1_WALL_POS_CLAIM, 100, 665 + dy); g.font = '700 48px Nexa'; wrap(g, T.M1_WALL_POS, 100, 755 + dy, w - 200, 64); });
+    g.restore();
+    if (reveal < 1) { const x = 100 + (w - 160) * reveal, gr = g.createLinearGradient(x - 120, 0, x + 20, 0); gr.addColorStop(0, 'rgba(255,248,220,0)'); gr.addColorStop(0.8, 'rgba(255,248,220,0.75)'); gr.addColorStop(1, 'rgba(255,248,220,0)'); g.fillStyle = gr; g.fillRect(x - 120, 470, 140, 560); }
+  }
+  plaqueTex.needsUpdate = true;
+}
+drawPlaque(0);
+const SIGNS = [
+  { bg: '#f4f1ea', fg: '#16181b', t: T.M1_WALL_S1 }, { bg: '#888888', fg: '#ffffff', t: T.M1_WALL_S2 }, { bg: '#16181b', fg: '#ffffff', t: T.M1_WALL_S3 },
+];
+const signTexs = SIGNS.map((s) => canvasTex(1024, 540, (g, w, h) => {
+  g.fillStyle = s.bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = s.fg; g.globalAlpha = 0.85; g.lineWidth = 10; g.beginPath(); g.roundRect(28, 28, w - 56, h - 56, 30); g.stroke(); g.globalAlpha = 1;
+  g.fillStyle = s.fg; g.font = '700 92px Nexa'; g.textAlign = 'center';
+  const ls = wrapLines(g, s.t, w - 160); ls.forEach((l, i) => g.fillText(l, w / 2, h / 2 + 34 - (ls.length - 1) * 54 + i * 108));
+}));
+const labelTex = canvasTex(920, 260, (g, w, h) => { brassBg(g, w, h); const lw = 560; g.drawImage(tinted(logoImg, '#3d2c14', lw, lw * LOGO_AR), (w - lw) / 2, (h - lw * LOGO_AR) / 2 + 2); });
+const doorTex = canvasTex(768, 256, (g, w, h) => {
+  g.fillStyle = '#f8f7f3'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, 18, h);
+  g.fillStyle = '#5f5f5e'; g.font = '300 52px Nexa'; g.fillText('Room 2', 70, 100);
+  g.fillStyle = '#1d1d1b'; g.font = '700 70px Nexa'; g.fillText('Customer worlds', 70, 190);
+});
+const outsideTex = canvasTex(512, 512, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#cfe3ef'); gr.addColorStop(0.55, '#eef3f2'); gr.addColorStop(0.62, '#b9cfa6'); gr.addColorStop(1, '#8fae7f');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h); g.filter = 'blur(10px)'; g.fillStyle = 'rgba(120,160,105,0.8)';
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.ellipse(30 + i * 60, 300, 55, 70 + (i % 3) * 18, 0, 0, Math.PI * 2); g.fill(); }
+}, true);
+const paperTex = canvasTex(1050, 1000, (g, w, h) => {
+  g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); g.fillStyle = '#2b2a28'; g.font = '400 31px "Courier New", Courier, monospace';
+  wrap(g, T.M1_CASE_TEXT.replace(/\[\d\]/g, '________'), 70, 120, w - 140, 50);
+});
+
+// ======================================================================
+// Load room and characters
+// ======================================================================
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const texLoader = new THREE.TextureLoader();
+// models are shipped as JSON with the GLB bytes in base64 (the host serves no .glb files)
+async function loadModel(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`model ${url}: ${r.status}`);
+  return loader.parseAsync(await r.arrayBuffer(), '');
+}
+const [roomGltf, lightmap, womanGltf, manGltf, lobbyGltf, lobbyLm, posterTex] = await Promise.all([
+  loadModel('models/archive.glb'), texLoader.loadAsync('models/archive_lm.png'),
+  loadModel('models/satino_woman.glb'), loadModel('models/satino_man.glb'),
+  loadModel('models/lobby.glb'), texLoader.loadAsync('models/lobby_lm.png'), texLoader.loadAsync('models/satino_brand_video_poster.jpg'),
+]);
+for (const t of [lobbyLm, posterTex]) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; }
+lobbyLm.channel = 1;
+lightmap.flipY = false; lightmap.colorSpace = THREE.SRGBColorSpace; lightmap.channel = 1;
+const LM_K = 4.0; // encode scale of the baked lightmap
+// ---------- realistic surfaces: tileable PBR textures + baked light + box-projected room reflections ----------
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+const TEX_FILES = ['floor_albedo', 'floor_normal', 'floor_rough', 'wall_albedo', 'wall_normal', 'oak_albedo', 'oak_normal', 'oak_rough',
+  'rug_albedo', 'rug_normal', 'fabric_albedo', 'fabric_normal', 'brushed_normal', 'brushed_rough', 'peel_normal',
+  'concrete_albedo', 'concrete_normal', 'concrete_rough', 'satin_rough', 'leaf_paddle_albedo', 'leaf_paddle_normal', 'leaf_narrow_albedo', 'leaf_narrow_normal',
+  'parquet_albedo', 'parquet_normal', 'parquet_rough', 'walnut_albedo', 'walnut_normal', 'walnut_rough', 'leather_albedo', 'leather_normal', 'leather_rough',
+  'wool_albedo', 'wool_normal', 'limestone_albedo', 'limestone_normal', 'limestone_rough'];
+const TX = {};
+await Promise.all(TEX_FILES.map(async (k) => {
+  const t = await texLoader.loadAsync(`textures/${k}.webp`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MAX_ANISO;
+  t.colorSpace = k.endsWith('_albedo') ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  TX[k] = t;
+}));
+// per Blender material: albedo / normal [name, strength] / roughness map, base roughness, metalness, reflection strength
+const SURF = {
+  M_floor_stone: { alb: 'floor', nrm: ['floor', 0.6], rgh: 'floor', r: 0.7, env: 0.9 },
+  M_wall_white: { alb: 'wall', nrm: ['wall', 0.5], r: 0.88, env: 0.35 },
+  M_oak_light: { alb: 'oak', nrm: ['oak', 0.5], rgh: 'oak', r: 1, env: 0.9 },
+  M_rug_wool: { alb: 'rug', nrm: ['rug', 0.8], r: 1, env: 0 },
+  M_counter_white: { rgh: 'satin', r: 1, env: 1.0 },
+  M_cushion_pink: { alb: 'fabric', tint: true, nrm: ['fabric', 0.7], r: 0.92, env: 0.15 },
+  M_chair_fabric: { alb: 'fabric', tint: true, nrm: ['fabric', 0.7], r: 0.9, env: 0.15 },
+  M_steel_brushed: { nrm: ['brushed', 0.3], rgh: 'brushed', r: 1, metal: 1, env: 1.0 },
+  M_brass_lamp: { nrm: ['brushed', 0.3], rgh: 'brushed', r: 1, metal: 1, env: 1.0 },
+  M_dark_metal: { nrm: ['peel', 0.4], r: 0.5, metal: 0.4, env: 0.8 },
+  M_window_frame: { nrm: ['peel', 0.3], r: 0.4, env: 0.7 },
+  M_door_white: { nrm: ['peel', 0.25], r: 0.36, env: 0.8 },
+  M_black_plastic: { r: 0.38, env: 0.9 },
+  M_satino_pink: { r: 0.26, env: 0.9 },
+  M_switch_plate: { r: 0.3, env: 0.8 },
+  M_screen_bezel: { r: 0.14, env: 1.0 },
+  M_frame_black: { r: 0.36, env: 0.8 },
+  M_vase_ceramic: { r: 0.22, env: 0.9 },
+  M_board_panel: { r: 0.8, env: 0.3 },
+  M_card_white: { r: 0.6, env: 0.4 }, M_card_pink: { r: 0.6, env: 0.4 },
+  M_book_sand: { r: 0.7, env: 0.3 }, M_book_pink: { r: 0.7, env: 0.3 }, M_book_grey: { r: 0.7, env: 0.3 }, M_magazine: { r: 0.45, env: 0.5 },
+  // archive
+  M_parquet: { alb: 'parquet', nrm: ['parquet', 0.6], rgh: 'parquet', r: 1, env: 0.9 },
+  M_oak_dark: { alb: 'walnut', nrm: ['walnut', 0.5], rgh: 'walnut', r: 1, env: 0.8 },
+  M_type_case_wood: { alb: 'walnut', nrm: ['walnut', 0.5], rgh: 'walnut', r: 1.1, env: 0.6 },
+  M_stone_plinth: { alb: 'limestone', nrm: ['limestone', 0.6], rgh: 'limestone', r: 1, env: 0.5 },
+  M_leather_cognac: { alb: 'leather', tint: true, nrm: ['leather', 0.6], rgh: 'leather', r: 1, env: 0.8 },
+  M_rug_archive: { alb: 'wool', tint: true, nrm: ['wool', 0.8], r: 1, env: 0 },
+  M_rug_border: { alb: 'wool', tint: true, nrm: ['wool', 0.8], r: 1, env: 0 },
+  M_brass: { nrm: ['brushed', 0.3], rgh: 'brushed', r: 1.1, metal: 1, env: 1.8 },
+  M_plaque_print: { r: 0.36, metal: 1, env: 1.9 },
+  M_enamel_white: { r: 0.25, env: 0.25 }, M_enamel_grey: { r: 0.26, env: 0.25 }, M_enamel_black: { r: 0.25, env: 0.25 },
+  M_print_panel: { r: 0.7, env: 0.3 }, M_label: { r: 0.7, env: 0.3 },
+  M_box_white: { r: 0.85, env: 0.2 }, M_box_beige: { r: 0.85, env: 0.2 }, M_box_grey: { r: 0.85, env: 0.2 }, M_box_pink: { r: 0.8, env: 0.2 },
+  M_type_lead: { nrm: ['brushed', 0.3], r: 0.45, metal: 1, env: 0.8 },
+  M_book_red: { r: 0.7, env: 0.3 }, M_book_green: { r: 0.7, env: 0.3 }, M_book_sand2: { r: 0.75, env: 0.3 }, M_paper_old: { r: 0.85, env: 0.2 }, M_tube_card: { r: 0.8, env: 0.2 },
+  M_pack_white: { r: 0.45, env: 0.6 }, M_pack_greengrow: { r: 0.45, env: 0.6 }, M_pack_hicycle: { r: 0.45, env: 0.6 }, M_pack_hiline: { r: 0.45, env: 0.6 }, M_pack_puresoft: { r: 0.45, env: 0.6 },
+};
+// room reflection probe: the shader projects reflections onto the room box, so floor and counter mirror the right place
+const ENV_BOX = { min: new THREE.Vector3(), max: new THREE.Vector3(), pos: new THREE.Vector3() };       // lobby probe
+const ENV_BOX_A = { min: new THREE.Vector3(0, 0, -6), max: new THREE.Vector3(8, 3, 0), pos: new THREE.Vector3(4, 1.3, -3) }; // archive probe
+const BAKED_BEGIN = `vec3 geometryPosition = - vViewPosition;
+vec3 geometryNormal = normal;
+vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition );
+vec3 geometryClearcoatNormal = vec3( 0.0 );
+vec3 iblIrradiance = vec3( 0.0 );
+vec3 irradiance = vec3( 0.0 );
+vec3 radiance = vec3( 0.0 );
+vec3 clearcoatRadiance = vec3( 0.0 );`; // no live lights: all diffuse light comes from the bake
+const BAKED_MAPS = `#ifdef USE_LIGHTMAP
+  irradiance += texture2D( lightMap, vLightMapUv ).rgb * lightMapIntensity;
+#endif
+#ifdef USE_ENVMAP
+  radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+#endif`;
+const ENV_BOX_PARS = 'uniform vec3 envBoxMin;\nuniform vec3 envBoxMax;\nuniform vec3 envProbePos;\nvarying vec3 vBoxWPos;\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
+  'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );',
+  `reflectVec = inverseTransformDirection( reflectVec, viewMatrix );
+			{
+				vec3 rbmax = ( envBoxMax - vBoxWPos ) / reflectVec;
+				vec3 rbmin = ( envBoxMin - vBoxWPos ) / reflectVec;
+				vec3 rb = vec3( reflectVec.x > 0.0 ? rbmax.x : rbmin.x, reflectVec.y > 0.0 ? rbmax.y : rbmin.y, reflectVec.z > 0.0 ? rbmax.z : rbmin.z );
+				float fa = min( min( rb.x, rb.y ), rb.z );
+				reflectVec = normalize( vBoxWPos + reflectVec * fa - envProbePos );
+			}`);
+function patchBaked(sh) {
+  const B = this.userData.box;
+  sh.uniforms.envBoxMin = { value: B.min }; sh.uniforms.envBoxMax = { value: B.max }; sh.uniforms.envProbePos = { value: B.pos };
+  sh.vertexShader = 'varying vec3 vBoxWPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tvBoxWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <envmap_physical_pars_fragment>', ENV_BOX_PARS)
+    .replace('#include <lights_fragment_begin>', BAKED_BEGIN)
+    .replace('#include <lights_fragment_maps>', BAKED_MAPS);
+}
+function bakedMat(m, lm, map, white, box = ENV_BOX) {
+  const s = SURF[m.name] || {};
+  const p = {
+    color: (white ? new THREE.Color(1, 1, 1) : m.color.clone()).multiply(COOL),
+    roughness: s.r ?? m.roughness, metalness: s.metal ?? (m.metalness > 0.5 ? 1 : 0),
+    lightMap: lm, lightMapIntensity: Math.PI * LM_K,
+  };
+  if (map) p.map = map; else if (s.alb) p.map = TX[s.alb + '_albedo']; else if (m.map) p.map = m.map;
+  if (!map && s.alb && !s.tint) p.color = new THREE.Color(1, 1, 1).multiply(COOL);  // the texture carries the colour
+  if (s.nrm) { p.normalMap = TX[s.nrm[0] + '_normal']; p.normalScale = new THREE.Vector2(s.nrm[1], s.nrm[1]); }
+  if (s.rgh) p.roughnessMap = TX[s.rgh + '_rough'];
+  const mt = new THREE.MeshStandardMaterial(p);
+  mt.userData.env = s.env ?? 0.6; mt.userData.box = box;
+  mt.onBeforeCompile = patchBaked; mt.customProgramCacheKey = () => 'baked-box-1';
+  return mt;
+}
+const bakedMats = [], bakedMatsA = [];
+const COOL = new THREE.Color(0.955, 0.98, 1.04);
+const named = {};
+const glowable = []; // { mesh, base: Color } for the pulsing highlight of the next object
+roomGltf.scene.traverse((o) => {
+  named[o.name] = o; if (!o.isMesh) return;
+  const m = o.material, n = o.name;
+  if (n === 'ENV_window_glass') { o.material = new THREE.MeshBasicMaterial({ color: '#eaf4f8', transparent: true, opacity: 0.14, depthWrite: false }); o.renderOrder = 2; return; }
+  if (n.startsWith('DET_sconce_shade') || n === 'DET_floorlamp_shade') { o.material = new THREE.MeshBasicMaterial({ color: '#fff0d8', toneMapped: false }); return; }
+  if (n === 'DET_banker_shade') { o.material = new THREE.MeshBasicMaterial({ color: '#3f7d5a' }); return; }
+  if (n === 'TW_paper') { o.material = new THREE.MeshStandardMaterial({ map: paperTex, roughness: 0.9 }); return; }
+  if (n.startsWith('TW_')) { o.material = m.clone(); o.material.envMap = env; o.material.envMapIntensity = 0.9; return; }
+  if (!o.geometry.attributes.uv1) return;
+  let map = null, white = false;
+  const sm = n.match(/^CW_sign_(\d)_print$/);
+  if (n === 'CW_plaque_print') { map = plaqueTex; white = true; }
+  else if (sm) { map = signTexs[+sm[1] - 1]; white = true; }
+  else if (n === 'PLN_label') { map = labelTex; white = true; }
+  else if (n === 'DOR_sign') { map = doorTex; white = true; }
+  if (map) { map.flipY = false; map.needsUpdate = true; }
+  o.material = bakedMat(m, lightmap, map, white, ENV_BOX_A); bakedMatsA.push(o.material);
+});
+for (const n of Object.keys(named)) if (/^CW_neon_(backing|standoff|transformer)/.test(n)) named[n].removeFromParent(); // the neon hangs straight on the wall
+scene.add(roomGltf.scene);
+const outside = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), new THREE.MeshBasicMaterial({ map: outsideTex }));
+outside.position.set(-0.17, 1.7, -1.3); outside.rotation.y = Math.PI / 2; scene.add(outside);
+// room reflection probe for the archive (same idea as the lobby: open sides closed by virtual wall and ceiling)
+function captureRoom(root, extras, box, wallRGB, ceilRGB) {
+  const tmp = new THREE.Scene(); tmp.background = new THREE.Color().setRGB(...wallRGB);
+  tmp.add(new THREE.HemisphereLight('#fff3e6', '#cbbfae', 0.95));
+  const x0 = box.min.x, x1 = box.max.x;
+  const vw = (w, h, pos, ry, rx, c) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...c), side: THREE.DoubleSide })); p.position.set(...pos); p.rotation.set(rx, ry, 0); tmp.add(p); };
+  vw(8.4, 3.2, [x0 + 4, 1.5, 0.05], 0, 0, wallRGB);
+  vw(6.4, 3.2, [x1 + 0.05, 1.5, -3], -Math.PI / 2, 0, wallRGB);
+  vw(8.4, 6.4, [x0 + 4, 3.02, -3], 0, Math.PI / 2, ceilRGB);
+  const parents = [root, ...extras].map((o) => [o, o.parent]); tmp.add(root, ...extras);
+  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const cc = new THREE.CubeCamera(0.05, 40, rt); cc.position.copy(box.pos); cc.update(renderer, tmp);
+  for (const [o, p] of parents) p.add(o);
+  const pm = new THREE.PMREMGenerator(renderer); const tex = pm.fromCubemap(rt.texture).texture; pm.dispose(); rt.dispose();
+  return tex;
+}
+const roomEnvA = captureRoom(roomGltf.scene, [outside], ENV_BOX_A, [0.30, 0.28, 0.26], [0.26, 0.25, 0.23]);
+for (const mt of bakedMatsA) { mt.envMap = roomEnvA; mt.envMapIntensity = mt.userData.env; mt.needsUpdate = true; }
+roomGltf.scene.traverse((o) => { if (o.isMesh && o.name.startsWith('TW_') && o.material.envMap) { o.material.envMap = roomEnvA; o.material.needsUpdate = true; } });
+
+// live light for book, typewriter and characters (matched to the bake)
+scene.add(new THREE.HemisphereLight('#fff3e6', '#cbbfae', 0.95));
+const key = new THREE.DirectionalLight('#ffe9d2', 1.0); key.position.set(-3.5, 9, -1.5); key.target.position.set(4, 0, -3);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 25 });
+key.shadow.radius = 6; key.shadow.bias = -0.0003; key.shadow.normalBias = 0.0015;
+scene.add(key, key.target);
+const fill = new THREE.DirectionalLight('#f4f0ff', 0.35); fill.position.set(8, 5, 4); scene.add(fill);
+const bookSpot = new THREE.SpotLight('#ffe2c0', 9, 5, THREE.MathUtils.degToRad(17), 0.6, 1.4);
+bookSpot.position.set(3.55, 2.95, -3.05); bookSpot.target.position.set(3.55, 1.0, -3.05); scene.add(bookSpot, bookSpot.target);
+const catcher = new THREE.Mesh(new THREE.PlaneGeometry(8, 6), new THREE.ShadowMaterial({ opacity: 0.16 }));
+catcher.rotation.x = -Math.PI / 2; catcher.position.set(4, 0.004, -3); catcher.receiveShadow = true; scene.add(catcher);
+
+// neon claim: switched off for now (it flickers on in the wall step)
+// neon claim in Satino magenta: glass tubes with a bright core, soft halo on the wall, slight flicker
+const neonTex = canvasTex(2048, 280, (g, w, h) => {
+  g.font = '700 150px Nexa'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.shadowColor = '#e1007d'; g.shadowBlur = 46; g.strokeStyle = '#e1007d'; g.lineWidth = 18; g.strokeText(T.M1_WALL_S3, w / 2, h / 2 + 6);
+  g.shadowBlur = 14; g.strokeStyle = '#ff5cad'; g.lineWidth = 10; g.strokeText(T.M1_WALL_S3, w / 2, h / 2 + 6);
+  g.shadowBlur = 0; g.strokeStyle = '#ffd0e8'; g.lineWidth = 4; g.strokeText(T.M1_WALL_S3, w / 2, h / 2 + 6);
+}, true);
+const neon = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.4), new THREE.MeshBasicMaterial({ map: neonTex, transparent: true, depthWrite: false, toneMapped: false }));
+const glowTex = (inner, mid) => canvasTex(512, 256, (g) => { // soft elliptic magenta light on the wall
+  const gr = g.createRadialGradient(256, 128, 4, 256, 128, 250); gr.addColorStop(0, `rgba(225,0,125,${inner})`); gr.addColorStop(0.45, `rgba(225,0,125,${mid})`); gr.addColorStop(1, 'rgba(225,0,125,0)');
+  g.setTransform(1, 0, 0, 0.5, 0, 64); g.fillStyle = gr; g.fillRect(0, -128, 512, 768); }, true); // fill the whole canvas, so the glow has no hard edge
+const glowMat = (tex, op) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: op });
+const tubeShadowTex = (text, size, w = 2048, h = 300) => canvasTex(w, h, (g) => { // the tubes throw a faint soft shadow onto the wall
+  g.font = `700 ${size}px Nexa`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.filter = 'blur(5px)'; g.strokeStyle = 'rgba(45,20,25,0.55)'; g.lineWidth = 9; g.strokeText(text, w / 2, h / 2 + 6); }, true);
+const NEON_GLOW = 0.95, NEON_WASH = 0.4;
+const neonHalo = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.5), glowMat(glowTex(0.6, 0.28), NEON_GLOW)); // close glow around the letters
+const neonWash = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 3.6), glowMat(glowTex(0.38, 0.16), NEON_WASH)); // wide wash down to the signs
+const neonShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.4), new THREE.MeshBasicMaterial({ map: tubeShadowTex(T.M1_WALL_S3, 150, 2048, 280), transparent: true, depthWrite: false, opacity: 0.32 }));
+// the anchor sits 6.5 cm in front of the wall (where the old plate was): tubes at 2.5 cm, light and shadow on the wall
+neon.position.z = -0.04; neonShadow.position.set(0, -0.022, -0.062); neonHalo.position.z = -0.0635; neonWash.position.set(0, -0.3, 0.03); // in front of the signs, so they catch a little of the pink light
+named.NEON_anchor.add(neonWash, neonHalo, neonShadow, neon);
+const flicker = { next: 3 + Math.random() * 4, burst: [] };
+function updateNeon(dt, t) {
+  flicker.next -= dt;
+  if (flicker.next < 0) { // short burst of 2 to 4 dips, like an ageing tube
+    flicker.next = 4 + Math.random() * 6; let at = 0;
+    flicker.burst = Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () => { at += 0.05 + Math.random() * 0.12; return { at, len: 0.03 + Math.random() * 0.06, depth: 0.25 + Math.random() * 0.5 }; });
+    flicker.t0 = t;
+  }
+  let k = 0.96 + 0.04 * Math.sin(t * 47) * Math.sin(t * 13.3); // faint hum
+  for (const b of flicker.burst) { const u = t - flicker.t0 - b.at; if (u > 0 && u < b.len) k = Math.min(k, 1 - b.depth); }
+  neon.material.opacity = k; neonHalo.material.opacity = NEON_GLOW * k * k; neonWash.material.opacity = NEON_WASH * k * k;
+  if (typeof neonState !== 'undefined') { const u = t - neonState.endFlick, on = u < 0.35 ? (Math.sin(u * 90) > 0 ? 1 : 0.2) : 1; neonEnd.material.opacity = neonState.end * k * on; neonEndHalo.material.opacity = 0.85 * neonEnd.material.opacity; neonEndShadow.material.opacity = 0.3 * neonState.end; }
+}
+
+// word cards next to the typewriter
+const WORDS = ['M1_CASE_W1', 'M1_CASE_D2', 'M1_CASE_W3', 'M1_CASE_D5', 'M1_CASE_W4', 'M1_CASE_D1', 'M1_CASE_W2', 'M1_CASE_D4', 'M1_CASE_W5', 'M1_CASE_D3'];
+const cardMeshes = [];
+WORDS.forEach((id, i) => {
+  const tex = canvasTex(480, 180, (g, w, h) => {
+    g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, w, 10);
+    g.fillStyle = '#1d1d1b'; g.font = '700 46px Nexa'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(T[id], w / 2, h / 2 + 6);
+  }, true);
+  const side = new THREE.MeshStandardMaterial({ color: '#f3eee4', roughness: 0.85 });
+  const c = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.003, 0.045), [side, side, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }), side, side, side]);
+  const col = i % 2, row = Math.floor(i / 2);
+  c.position.set(6.35 - 0.66 + col * 0.135, 0.7875 + 0.0016, -(2.85 - 0.2 + row * 0.058)); c.rotation.y = ((i * 37) % 9 - 4) * 0.01;
+  scene.add(c); cardMeshes.push(c);
+});
+
+// ======================================================================
+// The book (opens, pages bend; built here because it animates)
+// ======================================================================
+const BW = 0.34, BD = 0.46, BT = 0.075, CB = 0.008, HB = BT / 2;
+const PW = BW - 0.02, PD = BD - 0.02;
+const PAGE_W = 1400, PAGE_H = 1900;
+const coverTex = canvasTex(1024, 1386, (g, w, h) => {
+  g.translate(w, h); g.rotate(Math.PI); // cover art turned 180 degrees, so the logo reads upright from the visitor's side
+  const gr = g.createRadialGradient(w * 0.45, h * 0.4, 50, w / 2, h / 2, w * 0.9); gr.addColorStop(0, '#8a2347'); gr.addColorStop(1, '#5a1230');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.globalAlpha = 0.12; for (let i = 0; i < 26000; i++) { g.fillStyle = (i & 1) ? '#000' : '#fff'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } g.globalAlpha = 1;
+  g.strokeStyle = '#d8b56a'; g.lineWidth = 7; g.strokeRect(70, 70, w - 140, h - 140); g.lineWidth = 3; g.strokeRect(92, 92, w - 184, h - 184);
+  const lw = 640; g.drawImage(tinted(logoImg, '#d8b56a', lw, lw * LOGO_AR), (w - lw) / 2, h * 0.42);
+}, true);
+const coverMR = canvasTex(1024, 1386, (g, w, h) => {
+  g.translate(w, h); g.rotate(Math.PI);
+  g.fillStyle = 'rgb(0,150,0)'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgb(0,70,255)';
+  g.lineWidth = 7; g.strokeRect(70, 70, w - 140, h - 140); g.lineWidth = 3; g.strokeRect(92, 92, w - 184, h - 184);
+  const lw = 640; g.drawImage(tinted(logoImg, 'rgb(0,70,255)', lw, lw * LOGO_AR), (w - lw) / 2, h * 0.42);
+}, true);
+coverMR.colorSpace = THREE.NoColorSpace;
+// cover art: drawn turned 180 degrees and not mirrored, so the logo reads correctly from the reader's side
+const edgeTex = canvasTex(64, 512, (g, w, h) => { g.fillStyle = '#efe4cc'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 3) { g.fillStyle = `rgba(120,95,60,${0.08 + ((y * 7) % 11) / 90})`; g.fillRect(0, y, w, 1); } }, true);
+const leather = new THREE.MeshStandardMaterial({ color: '#7a1c3d', roughness: 0.6, envMap: env, envMapIntensity: 0.4 });
+const coverMat = new THREE.MeshStandardMaterial({ map: coverTex, roughnessMap: coverMR, metalnessMap: coverMR, roughness: 1, metalness: 1, envMap: env, envMapIntensity: 0.9 });
+const edgeMat = new THREE.MeshStandardMaterial({ map: edgeTex, roughness: 0.9 });
+
+// page canvases: static left/right and the two faces of the turning leaf
+function pageCanvas() { const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return { c, g: c.getContext('2d'), t }; }
+const PG = { L: pageCanvas(), R: pageCanvas(), F: pageCanvas(), B: pageCanvas() };
+PG.B.t.wrapS = THREE.RepeatWrapping; PG.B.t.repeat.x = -1; PG.B.t.offset.x = 1; // back of the leaf is seen mirrored
+
+const gutter = () => 0; // flat page; the gutter is suggested by shading
+function pageGeometry(side, N = 36) { // side +1 right page, -1 left page; flat with a soft dip at the gutter
+  const pos = [], uv = [], col = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const s = (i / N) * PW, x = side * (s + 0.006), y = gutter(s), shade = 0.74 + 0.26 * (1 - Math.exp(-s / 0.035));
+    for (let j = 0; j <= 1; j++) { pos.push(x, y, -PD / 2 + j * PD); uv.push(side > 0 ? i / N : 1 - i / N, 1 - j); col.push(shade, shade, shade); }
+  }
+  for (let i = 0; i < N; i++) { const a = i * 2, b = a + 2, c = a + 1, d = a + 3; if (side > 0) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
+}
+const pageMat = (t) => new THREE.MeshBasicMaterial({ map: t, vertexColors: true, toneMapped: false });
+
+const book = new THREE.Group();
+const bookRight = new THREE.Group(); book.add(bookRight);
+const boardR = new THREE.Mesh(new RoundedBoxGeometry(BW, CB, BD, 2, 0.003), leather); boardR.position.set(BW / 2, CB / 2, 0);
+const stackR = new THREE.Mesh(new THREE.BoxGeometry(PW, HB - CB, BD - 0.016), edgeMat); stackR.position.set(PW / 2 + 0.006, CB + (HB - CB) / 2, 0);
+const pageR = new THREE.Mesh(pageGeometry(1), pageMat(PG.R.t)); pageR.position.y = HB + 0.0006;
+bookRight.add(boardR, stackR, pageR);
+const flap = new THREE.Group(); flap.position.set(0, HB, 0); book.add(flap);
+const boardL = new THREE.Mesh(new RoundedBoxGeometry(BW, CB, BD, 2, 0.003), [leather, leather, leather, coverMat, leather, leather]); boardL.position.set(-BW / 2, -HB + CB / 2, 0);
+const stackL = new THREE.Mesh(new THREE.BoxGeometry(PW, HB - CB, BD - 0.016), edgeMat); stackL.position.set(-PW / 2 - 0.006, -HB + CB + (HB - CB) / 2, 0);
+const pageL = new THREE.Mesh(pageGeometry(-1), pageMat(PG.L.t)); pageL.position.y = 0.0006;
+flap.add(boardL, stackL, pageL);
+const spine = new THREE.Mesh(new THREE.CylinderGeometry(HB, HB, BD, 24, 1, false, Math.PI, Math.PI), leather);
+spine.rotation.x = Math.PI / 2; spine.position.set(0.002, HB, 0); spine.scale.set(0.5, 1, 1); book.add(spine);
+// three ribbons, one per chapter
+[['#e1007d', 0.009], ['#f24996', 0.019], ['#fa82b9', 0.029]].forEach(([c, x]) => {
+  const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, side: THREE.DoubleSide });
+  const a = new THREE.Mesh(new THREE.PlaneGeometry(0.008, 0.06), m); a.rotation.x = -Math.PI / 2; a.position.set(x, HB + 0.0012, BD / 2 - 0.03);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(0.008, HB + 0.004), m); b.position.set(x, HB / 2, BD / 2 + 0.003);
+  const c2 = new THREE.Mesh(new THREE.PlaneGeometry(0.008, 0.05), m); c2.rotation.x = -Math.PI / 2; c2.position.set(x, 0.0012, BD / 2 + 0.028);
+  bookRight.add(a, b, c2);
+});
+// turning leaf (two faces)
+const LEAF_N = 40;
+const leafGeo = new THREE.BufferGeometry();
+{
+  const uv = [], idx = [];
+  for (let i = 0; i <= LEAF_N; i++) for (let j = 0; j <= 1; j++) uv.push(i / LEAF_N, 1 - j);
+  for (let i = 0; i < LEAF_N; i++) { const a = i * 2, b = a + 2, c = a + 1, d = a + 3; idx.push(a, c, b, b, c, d); }
+  leafGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((LEAF_N + 1) * 2 * 3), 3));
+  leafGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array((LEAF_N + 1) * 2 * 3).fill(1), 3));
+  leafGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); leafGeo.setIndex(idx);
+}
+const leafF = new THREE.Mesh(leafGeo, new THREE.MeshBasicMaterial({ map: PG.F.t, vertexColors: true, toneMapped: false, side: THREE.FrontSide }));
+const leafB = new THREE.Mesh(leafGeo, new THREE.MeshBasicMaterial({ map: PG.B.t, vertexColors: true, toneMapped: false, side: THREE.BackSide }));
+const leaf = new THREE.Group(); leaf.add(leafF, leafB); leaf.position.y = HB + 0.0016; leaf.visible = false; book.add(leaf);
+const LIGHT_DIR = new V3(0.2, 1, 0.3).normalize();
+function layoutLeaf(p, forward) {
+  const pos = leafGeo.attributes.position, col = leafGeo.attributes.color, ds = PW / LEAF_N, c = 1.2 * Math.sin(Math.PI * p);
+  const base = forward ? Math.PI * p : Math.PI * (1 - p);
+  let x = 0.006, y = 0;
+  for (let i = 0; i <= LEAF_N; i++) {
+    const s = i * ds, th = base + (forward ? 1 : -1) * c * (0.5 - s / PW);
+    for (let j = 0; j <= 1; j++) {
+      pos.setXYZ(i * 2 + j, x, y + 0.0004 * Math.sin(Math.PI * p), -PD / 2 + j * PD);
+      // simple light: brightness from the surface normal of this strip
+      const n = Math.abs(-Math.sin(th) * LIGHT_DIR.x + Math.cos(th) * LIGHT_DIR.y); // whichever face is visible
+      const v = 0.6 + 0.4 * n; col.setXYZ(i * 2 + j, v, v, v);
+    }
+    x += Math.cos(th) * ds; y += Math.sin(th) * ds;
+  }
+  pos.needsUpdate = true; col.needsUpdate = true; leafGeo.computeBoundingSphere();
+}
+book.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+// soft contact shadow of the book on the plinth (the plinth is baked without the book)
+const shadowTex = canvasTex(256, 256, (g, w, h) => { g.filter = 'blur(14px)'; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(40, 34, w - 80, h - 68); }, true);
+const bookShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.55 }));
+bookShadow.rotation.x = -Math.PI / 2; bookShadow.position.y = 0.0015; book.add(bookShadow);
+const bookHolder = new THREE.Group(); bookHolder.add(book); named.BOOK_anchor.add(bookHolder);
+bookHolder.position.y = -0.004;
+function setBookOpen(k) { // 0 closed, 1 open
+  flap.rotation.z = -Math.PI * (1 - k);
+  book.position.x = -BW / 2 * (1 - k);
+  spine.visible = k < 0.12;
+  bookShadow.scale.set((BW + 0.09) * (1 + k), BD + 0.09, 1); bookShadow.position.x = BW / 2 * (1 - k);
+}
+setBookOpen(0);
+
+// ======================================================================
+// Characters
+// ======================================================================
+function setupCharacter(gltf, name) {
+  const root = gltf.scene;
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material) { o.material.envMap = env; o.material.envMapIntensity = 0.35; } } });
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshBasicMaterial({ map: canvasTex(256, 256, (g) => { const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }), transparent: true, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.006; root.add(blob);
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.8, 12), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 0.9; root.add(hit);
+  const mixer = new THREE.AnimationMixer(root);
+  const acts = {};
+  for (const c of gltf.animations) acts[c.name] = mixer.clipAction(c);
+  for (const n of ['interact', 'idle_look']) { acts[n].setLoop(THREE.LoopOnce, 1); acts[n].clampWhenFinished = true; }
+  const ch = { name, root, mixer, acts, cur: null, hit, yaw: 0, idleTimer: 6 + Math.random() * 4 };
+  mixer.addEventListener('finished', (e) => { if (e.action === acts.interact || e.action === acts.idle_look) playAnim(ch, 'idle', 0.45); });
+  playAnim(ch, 'idle', 0);
+  scene.add(root);
+  return ch;
+}
+function playAnim(ch, name, fade = 0.25) {
+  if (ch.cur === name && name !== 'interact') return;
+  const a = ch.acts[name]; a.reset(); a.setEffectiveWeight(1); a.fadeIn(fade).play();
+  if (ch.cur && ch.cur !== name) ch.acts[ch.cur].fadeOut(fade);
+  ch.cur = name;
+}
+const CH = { woman: setupCharacter(womanGltf, 'woman'), man: setupCharacter(manGltf, 'man') };
+function placeChar(ch, x, z, yaw) { ch.root.position.set(x, 0, z); ch.yaw = yaw; ch.root.rotation.y = yaw; }
+placeChar(CH.woman, 3.15, -1.45, 0.55); placeChar(CH.man, 4.35, -1.45, 0.75);
+let player = null;
+
+// ======================================================================
+// Navigation grid (Blender plan coordinates x / y become three x / -z)
+// ======================================================================
+const NAV = { x0: 0, z0: -6, cell: 0.1, nx: 80, nz: 60 };
+NAV.block = new Uint8Array(NAV.nx * NAV.nz);
+const NAV_ARCHIVE = { // shelves, ladder, plinth, desk (Blender x0,x1,y0,y1); armchair, side table, floor lamp, plant (x, y, r)
+  rects: [[0, 0.45, 2.45, 5.85], [0.45, 1.0, 4.2, 4.7], [3.2, 3.9, 2.75, 3.35], [5.6, 7.1, 2.475, 3.225]],
+  circles: [[0.85, 1.05, 0.5], [1.35, 0.32, 0.26], [0.32, 0.3, 0.17], [7.55, 4.85, 0.22]],
+};
+function buildNav(room) { // the grid follows the room the player is in
+  NAV.x0 = room.x; const R = 0.24, { rects, circles } = room.nav;
+  for (let iz = 0; iz < NAV.nz; iz++) for (let ix = 0; ix < NAV.nx; ix++) {
+    const x = (ix + 0.5) * NAV.cell, by = -(NAV.z0 + (iz + 0.5) * NAV.cell);
+    let b = x < 0.3 || x > 7.7 || by < 0.35 || by > 5.7;
+    for (const [x0, x1, y0, y1] of rects) if (x > x0 - R && x < x1 + R && by > y0 - R && by < y1 + R) b = true;
+    for (const [cx, cy, r] of circles) if ((x - cx) ** 2 + (by - cy) ** 2 < (r + R) ** 2) b = true;
+    NAV.block[iz * NAV.nx + ix] = b ? 1 : 0;
+  }
+}
+const cellIx = (x) => Math.floor((x - NAV.x0) / NAV.cell), cellIz = (z) => Math.floor((z - NAV.z0) / NAV.cell);
+const blocked = (ix, iz) => ix < 0 || iz < 0 || ix >= NAV.nx || iz >= NAV.nz || NAV.block[iz * NAV.nx + ix] === 1;
+const blockedAt = (x, z) => blocked(cellIx(x), cellIz(z));
+function nearestFree(ix, iz) {
+  if (!blocked(ix, iz)) return [ix, iz];
+  for (let r = 1; r < 30; r++) { let best = null, bd = 1e9;
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue; if (!blocked(ix + dx, iz + dz)) { const d = dx * dx + dz * dz; if (d < bd) { bd = d; best = [ix + dx, iz + dz]; } } }
+    if (best) return best; }
+  return [ix, iz];
+}
+function lineFree(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.04); for (let i = 0; i <= n; i++) { const t = i / Math.max(1, n); if (blockedAt(ax + (bx - ax) * t, az + (bz - az) * t)) return false; } return true; }
+function findPath(from, to) {
+  const [sx, sz] = nearestFree(cellIx(from.x), cellIz(from.z)), [gx, gz] = nearestFree(cellIx(to.x), cellIz(to.z));
+  const N = NAV.nx * NAV.nz, g = new Float32Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), open = [], closed = new Uint8Array(N);
+  const id = (x, z) => z * NAV.nx + x, h = (x, z) => { const dx = Math.abs(x - gx), dz = Math.abs(z - gz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  g[id(sx, sz)] = 0; open.push([h(sx, sz), sx, sz]);
+  while (open.length) {
+    let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+    const [, cx, cz] = open.splice(bi, 1)[0]; const ci = id(cx, cz); if (closed[ci]) continue; closed[ci] = 1;
+    if (cx === gx && cz === gz) break;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dz) continue; const nx = cx + dx, nz = cz + dz; if (blocked(nx, nz)) continue;
+      if (dx && dz && (blocked(cx + dx, cz) || blocked(cx, cz + dz))) continue;
+      const ni = id(nx, nz), ng = g[ci] + (dx && dz ? 1.414 : 1); if (ng < g[ni]) { g[ni] = ng; came[ni] = ci; open.push([ng + h(nx, nz), nx, nz]); }
+    }
+  }
+  const cells = []; let c = id(gx, gz); if (came[c] === -1 && c !== id(sx, sz)) return [];
+  while (c !== -1) { cells.push(c); c = came[c]; } cells.reverse();
+  const pts = cells.map((ci) => new V3(NAV.x0 + ((ci % NAV.nx) + 0.5) * NAV.cell, 0, NAV.z0 + (Math.floor(ci / NAV.nx) + 0.5) * NAV.cell));
+  if (!blockedAt(to.x, to.z)) pts[pts.length - 1] = to.clone().setY(0);
+  // string pulling: keep only the waypoints we cannot see past
+  const out = []; let cur = from.clone();
+  let i = 0; while (i < pts.length) { let j = pts.length - 1; while (j > i && !lineFree(cur.x, cur.z, pts[j].x, pts[j].z)) j--; out.push(pts[j]); cur = pts[j]; i = j + 1; }
+  return out;
+}
+
+// ======================================================================
+// Camera views and flight (one camera, never switched; zoom in log space)
+// ======================================================================
+const DIR0 = new V3(1, 1.05, 1.25).normalize();
+const UP = new V3(0, 1, 0);
+// room view: fit the whole room (walls, floor slab, door) into the stage with a margin, so no corner is cut
+function fitRoomView(x0 = 0, margin = 0.88) {
+  const fwd = DIR0.clone().negate(), right = new V3().crossVectors(fwd, UP).normalize(), up = new V3().crossVectors(right, fwd).normalize();
+  const pts = []; for (const x of [x0 - 0.18, x0 + 8.0]) for (const y of [-0.12, 3.0]) for (const z of [0.0, -6.18]) pts.push(new V3(x, y, z));
+  const c = new V3(x0 + 4, 1.4, -3); let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity;
+  for (const p of pts) { const d = p.clone().sub(c); const r = d.dot(right), u = d.dot(up); r0 = Math.min(r0, r); r1 = Math.max(r1, r); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+  const target = c.clone().addScaledVector(right, (r0 + r1) / 2).addScaledVector(up, (u0 + u1) / 2);
+  const halfH = Math.max((u1 - u0) / 2, (r1 - r0) / 2 / (1920 / 1080)) / margin;
+  return { target, dir: DIR0.clone(), up: UP.clone(), dist: 24, fov: THREE.MathUtils.radToDeg(2 * Math.atan(halfH / 24)) };
+}
+const VIEW_ROOM = fitRoomView(0);
+const view = { target: VIEW_ROOM.target.clone(), dir: VIEW_ROOM.dir.clone(), up: UP.clone(), dist: 24, fov: VIEW_ROOM.fov };
+function applyView() { camera.position.copy(view.target).addScaledVector(view.dir, view.dist); camera.up.copy(view.up); camera.lookAt(view.target); camera.fov = view.fov; camera.updateProjectionMatrix(); }
+applyView();
+function flyTo(to, dur = 1.5) {
+  const from = { target: view.target.clone(), dir: view.dir.clone(), up: view.up.clone(), fov: view.fov, dist: view.dist };
+  const p = { t: 0 };
+  return new Promise((res) => gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => {
+    const e = p.t, et = 1 - (1 - e) * (1 - e);
+    view.target.lerpVectors(from.target, to.target, et);
+    view.dir.lerpVectors(from.dir, to.dir, e).normalize();
+    view.up.lerpVectors(from.up, to.up || UP, e).normalize();
+    view.fov = Math.exp(THREE.MathUtils.lerp(Math.log(from.fov), Math.log(to.fov), e));
+    view.dist = Math.exp(THREE.MathUtils.lerp(Math.log(from.dist), Math.log(to.dist || 24), e));
+    applyView();
+  }, onComplete: res }));
+}
+function bookView() {
+  named.BOOK_anchor.updateWorldMatrix(true, false);
+  const t = new V3(0, 0.03, 0.012).applyMatrix4(named.BOOK_anchor.matrixWorld);
+  const n = new V3(0, 1, 0).applyQuaternion(named.BOOK_anchor.getWorldQuaternion(new THREE.Quaternion()));
+  const up = new V3(0, 0, -1).applyQuaternion(named.BOOK_anchor.getWorldQuaternion(new THREE.Quaternion())); // top edge of the pages
+  return { target: t, dir: n, up, dist: 24, fov: 1.45 };
+}
+const WALL_DIR = new V3(0, 0.1, 1).normalize(), SIGN_DIR = new V3(0, 0.28, 1).normalize(); // signs from a little higher, so the book on the plinth stays out of the picture
+const WALL_VIEWS = {
+  plaque: { target: new V3(1.15, 1.44, -5.97), dir: WALL_DIR, up: UP, dist: 24, fov: 2.9 },
+  signs: { target: new V3(3.35, 1.33, -5.97), dir: SIGN_DIR, up: UP, dist: 24, fov: 4.0 },
+  neon: { target: new V3(3.35, 2.0, -5.95), dir: WALL_DIR, up: UP, dist: 24, fov: 4.9 },
+};
+const wallView = () => WALL_VIEWS.plaque;
+function paperFrame() { // centre, normal (towards the visitor), up and size of the typed sheet, from the model itself
+  const m = named.TW_paper; m.updateWorldMatrix(true, false);
+  const pos = m.geometry.attributes.position, pts = []; for (let i = 0; i < pos.count; i++) pts.push(new V3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+  const c = pts.reduce((a, b) => a.add(b), new V3()).multiplyScalar(1 / pts.length);
+  let n = new V3().subVectors(pts[1], pts[0]).cross(new V3().subVectors(pts[2], pts[0])).normalize(); if (n.z < 0) n.negate();
+  const up = UP.clone().addScaledVector(n, -UP.dot(n)).normalize(), right = new V3().crossVectors(up, n).normalize();
+  let w = 0, h = 0; for (const q of pts) { const d = q.clone().sub(c); w = Math.max(w, Math.abs(d.dot(right)) * 2); h = Math.max(h, Math.abs(d.dot(up)) * 2); }
+  return { c, n, up, right, w, h };
+}
+const typewriterView = () => { const f = paperFrame(); return { target: f.c.clone().addScaledVector(f.up, -0.03), dir: f.n, up: f.up, dist: 24, fov: THREE.MathUtils.radToDeg(2 * Math.atan(0.19 / 24)) }; };
+
+// ======================================================================
+// Audio narration, subtitles, hints, buttons
+// ======================================================================
+let subsOn = false, lastNarr = null, cur = null;
+const AUDIO_CACHE = {};
+function narrate(id) {
+  return new Promise((res) => {
+    stopNarration();
+    lastNarr = id;
+    const a = AUDIO_CACHE[id] || (AUDIO_CACHE[id] = new Audio(`audio/${id}.mp3`));
+    a.currentTime = 0;
+    const done = () => { if (cur && cur.id === id) { clearTimeout(cur.timer); cur = null; setSpeaking(false); res(); } };
+    cur = { id, a, res, timer: setTimeout(done, 40000) };
+    a.onloadedmetadata = () => { if (cur && cur.id === id) { clearTimeout(cur.timer); cur.timer = setTimeout(done, (a.duration + 2) * 1000); } };
+    a.onended = done;
+    setSpeaking(true);
+    showSubs(T[id]);
+    a.play().catch(() => setTimeout(done, 1500)); // safety: continue even if the browser blocks sound
+  });
+}
+function stopNarration() { if (cur) { cur.a.pause(); clearTimeout(cur.timer); const r = cur.res; cur = null; setSpeaking(false); r(); } }
+function setSpeaking(on) { $('hint').querySelector('.bars')?.classList.toggle('hidden', !on); if (!on) $('subs').classList.add('hidden'); }
+function showSubs(text) { $('subs').textContent = text || ''; $('subs').classList.toggle('hidden', !subsOn || !text); }
+$('subsbtn').onclick = () => { subsOn = !subsOn; $('subsbtn').classList.toggle('on', subsOn); $('subsbtn').title = subsOn ? T.UI_SUBS_OFF : T.UI_SUBS_ON; if (cur) showSubs(T[cur.id]); };
+$('subsbtn').title = T.UI_SUBS_ON;
+$('replaybtn').title = T.UI_REPLAY;
+$('replaybtn').onclick = () => { if (lastNarr && !cur) { const h = replayHook; narrate(lastNarr).then(() => h && h()); } };
+let replayHook = null;
+const LOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+function hint(text, sub = '') {
+  const h = $('hint');
+  if (!text) { h.classList.add('hidden'); return; }
+  h.innerHTML = `<span class="bars${cur ? '' : ' hidden'}"><i></i><i></i><i></i></span><span>${text}</span>${sub ? `<span class="sub">${sub}</span>` : ''}`;
+  h.classList.remove('hidden');
+}
+function actions(list) { // [{label, onClick, disabled, ghost}]
+  const a = $('actions'); a.innerHTML = '';
+  for (const b of list) {
+    const el = document.createElement('button'); el.className = 'btn' + (b.ghost ? ' ghost' : ''); el.disabled = !!b.disabled;
+    el.innerHTML = (b.disabled ? LOCK_ICON : '') + `<span>${b.label}</span>`; el.onclick = () => { if (!el.disabled) b.onClick(); };
+    a.appendChild(el);
+  }
+}
+let toastTween = null;
+function toast(text) { const t = $('toast'); t.textContent = text; toastTween?.kill(); gsap.set(t, { opacity: 0, y: 10 }); toastTween = gsap.timeline().to(t, { opacity: 1, y: 0, duration: 0.3 }).to(t, { opacity: 0, duration: 0.4, delay: 2.4 }); }
+function note(text) { const n = $('note'); if (!SHOW_REVIEW_NOTES || !text) { n.classList.add('hidden'); return; } n.textContent = text; n.classList.remove('hidden'); }
+
+// ======================================================================
+// Room objects, progress, highlight ring
+// ======================================================================
+const objMeshesIn = (root, prefixes) => { const out = []; root.traverse((o) => { if (o.isMesh && prefixes.some((p) => o.name.startsWith(p))) out.push(o); }); return out; };
+const objMeshes = (prefixes) => { const out = []; roomGltf.scene.traverse((o) => { if (o.isMesh && prefixes.some((p) => o.name.startsWith(p))) out.push(o); }); return out; };
+const OBJ = {
+  book: { spot: new V3(3.12, 0, -2.42), yaw: 2.54, meshes: [...objMeshes(['PLN_']), book], glow: [book], view: bookView, enter: bookEnter, review: bookReview },
+  wall: { spot: new V3(2.95, 0, -4.95), yaw: Math.PI, meshes: objMeshes(['CW_']), glow: objMeshes(['CW_plaque', 'CW_sign']), view: wallView, enter: wallEnter, review: wallReview, hide: () => [...charMeshes(), ...ladderMeshes] },
+  typewriter: { spot: new V3(5.45, 0, -2.1), yaw: 2.39, meshes: [...objMeshes(['TW_', 'DSK_']), ...cardMeshes], glow: [...objMeshes(['TW_']), ...cardMeshes], view: typewriterView, enter: typewriterEnter, review: (fly) => typewriterEnter(fly, true) },
+};
+let ORDER = ['book', 'wall', 'typewriter']; // objects of the current room, in the order they open
+// close-ups: whatever stands between camera and object fades out (character, ladder) and fades back in on the way out
+const ladderMeshes = objMeshes(['DET_ladder']); for (const m of ladderMeshes) m.material = m.material.clone();
+const charMeshes = () => { const out = []; player?.root.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
+function rememberMat(mt) { if (mt.userData.wasTransparent === undefined) { mt.userData.wasTransparent = mt.transparent; mt.userData.baseOpacity = mt.opacity; } }
+function fadeMeshes(meshes, to, dur) { // fades to `to` times each material's own opacity (glass stays glass)
+  const mats = [...new Set(meshes.flatMap((m) => (Array.isArray(m.material) ? m.material : [m.material])))];
+  for (const mt of mats) { rememberMat(mt); if (!mt.transparent) { mt.transparent = true; mt.needsUpdate = true; } }
+  if (to > 0) meshes.forEach((m) => { m.visible = true; });
+  gsap.killTweensOf(mats);
+  return new Promise((res) => {
+    if (!mats.length) { res(); return; }
+    mats.forEach((mt, i) => gsap.to(mt, { opacity: to * mt.userData.baseOpacity, duration: dur, ease: 'power1.inOut', onComplete: i ? undefined : () => {
+      if (to === 0) meshes.forEach((m) => { m.visible = false; });
+      else mats.forEach((m2) => { if (!m2.userData.wasTransparent) { m2.transparent = false; m2.needsUpdate = true; } });
+      res(); } }));
+  });
+}
+let done = new Set();
+const nextObj = () => ORDER.find((k) => !done.has(k));
+let doorMeshes = objMeshes(['DOR_']);
+function updateProgress() { $('progress').innerHTML = T.UI_PROGRESS.replace('{n}', `<b>${R ? R.n : 1}</b>`).replace('{done}', String(done.size)).replace('{total}', String(ORDER.length)); }
+// highlight of the next object, like an item in a video game: the object brightens softly and a
+// magenta halo pulses around it (three soft shells pushed out along smoothed normals, additive)
+function addGlowable(keys) { for (const k of keys) for (const m of OBJ[k].glow) m.traverse((o) => { if (o.isMesh && o.material && !Array.isArray(o.material)) glowable.push({ k, o, base: o.material.color ? o.material.color.clone() : null, std: o.material.isMeshStandardMaterial }); }); }
+addGlowable(ORDER);
+const HALO_VS = `uniform float uGrow; varying vec3 vN; varying vec3 vV;
+  void main() { vec4 mv = modelViewMatrix * vec4(position + normal * uGrow, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+const HALO_FS = `uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
+  void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4); gl_FragColor = vec4(uColor, uAlpha * (0.25 + 0.75 * f)); }`;
+const HALO_LAYERS = [[0.007, 1.0], [0.018, 0.6], [0.034, 0.32], [0.055, 0.15]];
+const HALO_SIZE = { book: 3.4, wall: 1.3, typewriter: 2.0, screen: 1.0, board: 1.2, postcards: 2.2 }; // small objects get a wider halo so it reads from the room view
+const haloMats = {};
+for (const k in HALO_SIZE) haloMats[k] = HALO_LAYERS.map(([grow]) => new THREE.ShaderMaterial({ uniforms: { uGrow: { value: grow * HALO_SIZE[k] }, uAlpha: { value: 0 }, uColor: { value: new THREE.Color(PINK) } },
+  vertexShader: HALO_VS, fragmentShader: HALO_FS, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+const halos = {};
+function shellGeometry(mesh, world) { // positions only (world space for the quantized room meshes), welded so the shell has no cracks
+  const a = mesh.geometry.attributes.position, out = new Float32Array(a.count * 3), v = new V3();
+  for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); if (world) v.applyMatrix4(mesh.matrixWorld); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out, 3)); if (mesh.geometry.index) g.setIndex(mesh.geometry.index.clone());
+  g = mergeVertices(g, 1e-4); g.computeVertexNormals(); return g;
+}
+roomGltf.scene.updateMatrixWorld(true);
+function makeHalos(keys) { for (const k of keys) {
+  const targets = [], shells = [];
+  for (const root of OBJ[k].glow) root.traverse((o) => { if (o.isMesh && ![pageL, pageR, leafF, leafB, bookShadow].includes(o)) targets.push(o); });
+  const group = new THREE.Group(); scene.add(group);
+  for (const o of targets) {
+    const inBook = k === 'book', geo = shellGeometry(o, !inBook); // book parts move, so their shells ride along as children
+    for (const m of haloMats[k]) { const h = new THREE.Mesh(geo, m); h.renderOrder = 3; h.visible = false; (inBook ? o : group).add(h); shells.push(h); }
+  }
+  halos[k] = { shells, on: false };
+} }
+makeHalos(ORDER);
+let glowOn = false;
+function updateRing() { $('walkhint').classList.toggle('hidden', !(player && mode === 'room')); }
+
+// ======================================================================
+// Locomotion: click to walk, WASD / arrow keys
+// ======================================================================
+let mode = 'start'; // start | choose | room | busy | close
+const keys = new Set();
+addEventListener('keydown', (e) => { if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { keys.add(e.code); if (mode === 'room') { walk.path = []; walk.onArrive = null; } e.preventDefault(); } });
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+const walk = { path: [], onArrive: null, speed: 1.2 };
+const SCREEN_UP = new V3(-DIR0.x, 0, -DIR0.z).normalize(), SCREEN_RIGHT = new V3(-SCREEN_UP.z, 0, SCREEN_UP.x);
+const shortAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function walkTo(target) { return new Promise((res) => { walk.path = findPath(player.root.position, target); walk.onArrive = res; if (!walk.path.length) { walk.onArrive = null; res(); } }); }
+function turnTo(yaw, dur = 0.4) { return new Promise((res) => { const p = { y: player.yaw }; const to = player.yaw + shortAngle(yaw - player.yaw); gsap.to(p, { y: to, duration: dur, ease: 'power2.inOut', onUpdate: () => { player.yaw = p.y; }, onComplete: res }); }); }
+function updateLocomotion(dt) {
+  if (!player) return;
+  const pos = player.root.position; let vx = 0, vz = 0;
+  if (mode === 'room' && keys.size) {
+    const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const v = new V3().addScaledVector(SCREEN_UP, f).addScaledVector(SCREEN_RIGHT, r);
+    if (v.lengthSq() > 0) { v.normalize().multiplyScalar(walk.speed); vx = v.x; vz = v.z; }
+    const nx = pos.x + vx * dt, nz = pos.z + vz * dt;
+    if (!blockedAt(nx, nz)) { pos.x = nx; pos.z = nz; } else if (!blockedAt(nx, pos.z)) { pos.x = nx; vz = 0; } else if (!blockedAt(pos.x, nz)) { pos.z = nz; vx = 0; } else { vx = vz = 0; }
+  } else if (walk.path.length) {
+    const tgt = walk.path[0]; const dx = tgt.x - pos.x, dz = tgt.z - pos.z, d = Math.hypot(dx, dz), step = walk.speed * dt;
+    if (d <= step) { pos.x = tgt.x; pos.z = tgt.z; walk.path.shift(); vx = dx / Math.max(dt, 1e-4); vz = dz / Math.max(dt, 1e-4); if (!walk.path.length && walk.onArrive) { const r = walk.onArrive; walk.onArrive = null; r(); } }
+    else { vx = (dx / d) * walk.speed; vz = (dz / d) * walk.speed; pos.x += vx * dt; pos.z += vz * dt; }
+  }
+  const moving = Math.hypot(vx, vz) > 0.05;
+  if (moving) { const want = Math.atan2(vx, vz); player.yaw += shortAngle(want - player.yaw) * (1 - Math.exp(-14 * dt)); }
+  player.root.rotation.y = player.yaw;
+  if (moving && player.cur !== 'walk') playAnim(player, 'walk', 0.2);
+  if (!moving && player.cur === 'walk') playAnim(player, 'idle', 0.3);
+  if (!moving && player.cur === 'idle' && mode === 'room') { player.idleTimer -= dt; if (player.idleTimer < 0) { player.idleTimer = 9 + Math.random() * 6; playAnim(player, 'idle_look', 0.4); } }
+}
+
+// ======================================================================
+// Pointer input
+// ======================================================================
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const floorPlane = new THREE.Plane(new V3(0, 1, 0), 0);
+function setNdc(e) { const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, mode === 'choose' ? STAGE.cam : camera); }
+function hitObject() {
+  for (const k of ORDER) { const h = ray.intersectObjects(OBJ[k].meshes, true); if (h.length) return { k, d: h[0].distance }; }
+  return null;
+}
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) return; downAt = null;
+  setNdc(e);
+  if (mode === 'choose') { const k = stagePick(); if (k) choose(k); return; }
+  if (mode === 'close') return closeClick && closeClick();
+  if (mode !== 'room') return;
+  const o = hitObject();
+  if (o) return clickObject(o.k);
+  if (ray.intersectObjects(doorTargets()).length) { if (!R.doorOpen) toast(T.UI_DOOR_LOCKED); else R.exit(); return; }
+  const p = ray.ray.intersectPlane(floorPlane, new V3());
+  if (p && p.x > R.x && p.x < R.x + 8 && p.z < 0 && p.z > -6) { keys.clear(); walkTo(p); }
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  setNdc(e); let pointer = false;
+  if (mode === 'choose') { STAGE.hover = stagePick(); pointer = !!STAGE.hover; }
+  else if (mode === 'room') pointer = !!hitObject() || ray.intersectObjects(doorTargets()).length > 0;
+  else if (mode === 'close' && closeHover) pointer = closeHover();
+  renderer.domElement.style.cursor = pointer ? 'pointer' : 'default';
+});
+let closeClick = null, closeHover = null;
+
+async function clickObject(k) {
+  const review = done.has(k); // finished objects can be opened again to look things up
+  if (!review && k !== nextObj()) { toast(T.UI_LOCKED); return; }
+  const o = OBJ[k];
+  mode = 'busy'; updateRing(); keys.clear();
+  await walkTo(o.spot); await turnTo(o.yaw);
+  playAnim(player, 'interact', 0.25);
+  await new Promise((r) => setTimeout(r, 250));
+  hint(null);
+  const fly = flyTo(o.view(), 1.6);
+  if (o.hide) gsap.delayedCall(0.85, () => fadeMeshes(o.hide(), 0, 0.55));
+  await (review ? o.review(fly) : o.enter(fly));
+}
+async function leaveObject(k, prep) {
+  actions([]); hint(null); note(null); mode = 'busy'; closeClick = null; closeHover = null;
+  if (closeUI.children.length) gsap.to(closeUI.children, { opacity: 0, duration: 0.3 });
+  if (OBJ[k].hide) fadeMeshes(OBJ[k].hide(), 1, 0.6);
+  await Promise.all([flyTo(R.view, 1.4), prep ? prep() : null]);
+  clearCloseUI();
+  mode = 'room'; updateRing(); updateProgress();
+  if (!nextObj() && !R.endStarted) { R.endStarted = true; R.allDone(); }
+}
+
+// ======================================================================
+// Book interaction (poll, page turn, three chapters)
+// ======================================================================
+const BK = { spread: 'poll', sel: [], opened: new Set(), chapter: 0, locked: true, hover: null, regions: { L: [], R: [] }, ink: {} };
+const PAPER = '#f7f0e1', INK = '#2a2520';
+const paperBg = (() => { // aged paper: warm tone, fine grain, darker edges
+  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H; const g = c.getContext('2d');
+  g.fillStyle = PAPER; g.fillRect(0, 0, PAGE_W, PAGE_H);
+  g.globalAlpha = 0.05; for (let i = 0; i < 9000; i++) { g.fillStyle = (i & 1) ? '#7a5a30' : '#ffffff'; g.fillRect((i * 811) % PAGE_W, (i * 1307) % PAGE_H, 3, 3); } g.globalAlpha = 1;
+  const v = g.createRadialGradient(PAGE_W / 2, PAGE_H / 2, PAGE_H * 0.42, PAGE_W / 2, PAGE_H / 2, PAGE_H * 0.78);
+  v.addColorStop(0, 'rgba(150,110,60,0)'); v.addColorStop(1, 'rgba(150,110,60,0.16)'); g.fillStyle = v; g.fillRect(0, 0, PAGE_W, PAGE_H);
+  return c;
+})();
+function paper(g) { g.drawImage(paperBg, 0, 0); }
+function checkMark(g, x, y, s, k) { // k: 0..1 drawing progress (ink stroke)
+  g.strokeStyle = PINK; g.lineWidth = s * 0.16; g.lineCap = 'round'; g.lineJoin = 'round';
+  const p = [[x + s * 0.15, y + s * 0.55], [x + s * 0.42, y + s * 0.8], [x + s * 0.92, y + s * 0.12]];
+  const l1 = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), l2 = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]), L = (l1 + l2) * k;
+  g.beginPath(); g.moveTo(...p[0]);
+  if (L <= l1) g.lineTo(p[0][0] + (p[1][0] - p[0][0]) * L / l1, p[0][1] + (p[1][1] - p[0][1]) * L / l1);
+  else { g.lineTo(...p[1]); const t = (L - l1) / l2; g.lineTo(p[1][0] + (p[2][0] - p[1][0]) * t, p[1][1] + (p[2][1] - p[1][1]) * t); }
+  g.stroke();
+}
+const POLL = ['M1_BOOK_O1', 'M1_BOOK_O2', 'M1_BOOK_O3', 'M1_BOOK_O4', 'M1_BOOK_O5', 'M1_BOOK_O6'];
+const CHAPTERS = [1, 2, 3].map((i) => ({ title: T[`M1_CH${i}_TITLE`], year: T[`M1_CH${i}_YEAR`], text: T[`M1_CH${i}_TEXT`], lines: T[`M1_CH${i}_LINES`], narr: `M1_CH${i}_NARR`, color: ['#e1007d', '#f24996', '#fa82b9'][i - 1] }));
+// spreads draw both pages; side 'L' or 'R'; regions are clickable rectangles in canvas pixels
+const SPREADS = {
+  poll: {
+    L(g) {
+      paper(g); const lw = 300; g.drawImage(tinted(logoImg, PINK, lw, lw * LOGO_AR), 150, 170);
+      g.fillStyle = INK; g.font = '700 116px Nexa'; const y = wrap(g, T.M1_BOOK_Q, 150, 520, PAGE_W - 280, 140);
+      g.fillStyle = PINK; g.fillRect(150, y + 10, 120, 8);
+      g.fillStyle = '#6b6258'; g.font = '300 72px Nexa'; g.fillText(T.M1_BOOK_HINT, 150, y + 140); return [];
+    },
+    R(g) {
+      paper(g); const regs = [];
+      POLL.forEach((id, i) => {
+        const y = 210 + i * 265, chosen = BK.sel.includes(id), full = BK.sel.length >= 3 && !chosen, dim = BK.locked || full;
+        g.globalAlpha = dim ? 0.55 : 1;
+        if (BK.hover === id && !dim) { g.fillStyle = 'rgba(225,0,125,0.07)'; g.beginPath(); g.roundRect(110, y - 34, PAGE_W - 220, 200, 24); g.fill(); }
+        g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(150, y, 84, 84);
+        if (chosen) checkMark(g, 140, y - 18, 110, BK.ink[id] ?? 1);
+        g.fillStyle = chosen ? PINK : INK; g.font = `${chosen ? 700 : 300} 78px Nexa`; wrap(g, T[id], 290, y + 66, PAGE_W - 420, 90);
+        g.globalAlpha = 1; regs.push({ id, x: 110, y: y - 34, w: PAGE_W - 220, h: 200 });
+      });
+      return regs;
+    },
+  },
+  contents: {
+    L(g) {
+      paper(g); g.strokeStyle = PINK; g.lineWidth = 46; g.lineCap = 'butt';
+      g.beginPath(); g.arc(PAGE_W / 2, 1180, 420, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+      g.globalAlpha = 0.25; g.beginPath(); g.arc(PAGE_W / 2, 1180, 330, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); g.globalAlpha = 1;
+      const lw = 620; g.drawImage(tinted(logoImg, INK, lw, lw * LOGO_AR), (PAGE_W - lw) / 2, 1300); return [];
+    },
+    R(g) {
+      paper(g); const regs = [];
+      CHAPTERS.forEach((c, i) => {
+        const y = 300 + i * 470, opened = BK.opened.has(i), dim = BK.locked;
+        g.globalAlpha = dim ? 0.55 : 1;
+        if (BK.hover === i && !dim) { g.fillStyle = 'rgba(225,0,125,0.07)'; g.beginPath(); g.roundRect(100, y - 40, PAGE_W - 200, 380, 28); g.fill(); }
+        g.fillStyle = c.color; g.fillRect(150, y, 26, 300);
+        g.font = '700 170px Nexa'; g.fillText(String(i + 1), 230, y + 160);
+        g.fillStyle = INK; g.font = '700 84px Nexa'; g.fillText(c.title, 400, y + 120);
+        g.fillStyle = '#6b6258'; g.font = '300 58px Nexa'; g.fillText(c.year, 400, y + 210);
+        if (opened) { g.fillStyle = PINK; g.beginPath(); g.arc(PAGE_W - 220, y + 140, 58, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 12; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(PAGE_W - 248, y + 142); g.lineTo(PAGE_W - 228, y + 164); g.lineTo(PAGE_W - 190, y + 118); g.stroke(); }
+        g.globalAlpha = 1; regs.push({ id: i, x: 100, y: y - 40, w: PAGE_W - 200, h: 380 });
+      });
+      return regs;
+    },
+  },
+};
+CHAPTERS.forEach((c, i) => {
+  SPREADS['ch' + i] = {
+    L(g) { paper(g); g.fillStyle = c.color; g.fillRect(150, 230, 26, 520); g.font = '700 420px Nexa'; g.fillText(String(i + 1), 230, 640);
+      g.fillStyle = INK; g.font = '700 116px Nexa'; const y = wrap(g, c.title, 150, 1000, PAGE_W - 300, 136); g.fillStyle = c.color; g.font = '700 70px Nexa'; g.fillText(c.year, 150, y + 60); return []; },
+    R(g) {
+      paper(g); g.fillStyle = INK; g.font = '300 76px Nexa'; let y = wrap(g, c.text, 150, 300, PAGE_W - 280, 104);
+      const [label, rest] = c.lines.split(' – '); y += 110; g.fillStyle = c.color; g.fillRect(150, y - 60, 90, 8);
+      g.fillStyle = INK; g.font = '700 66px Nexa'; g.fillText(label, 150, y + 30); y += 130; g.font = '300 64px Nexa';
+      for (const part of rest.split(' · ')) { const y0 = y; y = wrap(g, part, 200, y, PAGE_W - 360, 84) + 34; g.fillStyle = c.color; g.beginPath(); g.arc(166, y0 - 22, 11, 0, Math.PI * 2); g.fill(); g.fillStyle = INK; }
+      return [];
+    },
+  };
+});
+function drawPage(side, spreadId, target = PG[side]) { const r = SPREADS[spreadId][side](target.g); target.t.needsUpdate = true; return r; }
+function redraw() { BK.regions.L = drawPage('L', BK.spread); BK.regions.R = drawPage('R', BK.spread); }
+function turnPage(toSpread, forward = true, dur = 1.0) {
+  return new Promise((res) => {
+    if (forward) { drawPage('R', BK.spread, PG.F); drawPage('L', toSpread, PG.B); }
+    else { drawPage('L', BK.spread, PG.B); drawPage('R', toSpread, PG.F); }
+    const old = BK.spread; BK.spread = toSpread;
+    if (forward) BK.regions.R = drawPage('R', toSpread); else BK.regions.L = drawPage('L', toSpread);
+    layoutLeaf(0, forward); leaf.visible = true;
+    const p = { t: 0 };
+    gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => layoutLeaf(p.t, forward), onComplete: () => {
+      if (forward) BK.regions.L = drawPage('L', toSpread); else BK.regions.R = drawPage('R', toSpread);
+      leaf.visible = false; res(old);
+    } });
+  });
+}
+function pageHit() {
+  const h = ray.intersectObjects([pageL, pageR]); if (!h.length || !h[0].uv) return null;
+  const side = h[0].object === pageL ? 'L' : 'R', x = h[0].uv.x * PAGE_W, y = (1 - h[0].uv.y) * PAGE_H;
+  const r = BK.regions[side].find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h); return r ? r.id : null;
+}
+function setLocked(on) { BK.locked = on; redraw(); }
+function openBook(k) { const p = { k: 1 - k }; return new Promise((res) => gsap.to(p, { k, duration: 1.0, ease: 'power2.inOut', onUpdate: () => setBookOpen(p.k), onComplete: res })); }
+
+async function bookEnter(fly) {
+  BK.spread = 'poll'; BK.locked = true; redraw();
+  await new Promise((r) => setTimeout(r, 650));
+  await openBook(1);
+  await fly;
+  mode = 'close';
+  closeHover = () => { const id = pageHit(); const can = id !== null && !BK.locked; if (BK.hover !== (can ? id : null)) { BK.hover = can ? id : null; redraw(); } return can; };
+  pollStep();
+}
+async function bookReview(fly) {
+  BK.spread = 'contents'; BK.locked = true; redraw();
+  await new Promise((r) => setTimeout(r, 650));
+  await openBook(1);
+  await fly;
+  mode = 'close';
+  closeHover = () => { const id = pageHit(); const can = id !== null && !BK.locked && typeof id === 'number'; if (BK.hover !== (can ? id : null)) { BK.hover = can ? id : null; redraw(); } return can; };
+  reviewContents();
+}
+function reviewContents() {
+  setLocked(false); hint(T.M1_BOOK_REVIEW_HINT);
+  actions([{ label: T.UI_BACK, onClick: () => { stopNarration(); closeClick = null; closeHover = null; leaveObject('book', async () => { await new Promise((r) => setTimeout(r, 300)); await openBook(0); }); } }]);
+  closeClick = async () => {
+    const id = pageHit(); if (id === null || BK.locked || typeof id !== 'number') return;
+    closeClick = null; BK.hover = null; BK.chapter = id; setLocked(true); actions([]);
+    await turnPage('ch' + id, true, 1.1);
+    const c = CHAPTERS[id]; hint(c.title, c.year);
+    actions([{ label: T.UI_CONTINUE, onClick: async () => { stopNarration(); actions([]); await turnPage('contents', false, 1.0); reviewContents(); } }]);
+    narrate(c.narr);
+  };
+}
+async function pollStep() {
+  hint(T.M1_BOOK_Q); actions([{ label: T.M1_BOOK_BTN, disabled: true }]);
+  closeClick = () => {
+    const id = pageHit(); if (id === null || BK.locked) return;
+    const i = BK.sel.indexOf(id);
+    if (i >= 0) BK.sel.splice(i, 1);
+    else if (BK.sel.length < 3) { BK.sel.push(id); const p = { k: 0 }; gsap.to(p, { k: 1, duration: 0.35, ease: 'power1.out', onUpdate: () => { BK.ink[id] = p.k; redraw(); } }); }
+    redraw(); hint(T.M1_BOOK_Q, `${BK.sel.length} / 3`);
+    actions([{ label: T.M1_BOOK_BTN, disabled: BK.sel.length < 3, onClick: toContents }]);
+  };
+  await narrate('M1_BOOK_01'); replayHook = null;
+  setLocked(false); hint(T.M1_BOOK_Q, T.M1_BOOK_HINT);
+}
+async function toContents() {
+  actions([]); closeClick = null; BK.hover = null;
+  BK.locked = true; await turnPage('contents', true);
+  contentsStep(true);
+}
+async function contentsStep(first) {
+  const sub = `${BK.opened.size} of 3 opened`;
+  hint(T.M1_BOOK_HINT2, sub); actions([]);
+  closeClick = async () => {
+    const id = pageHit(); if (id === null || BK.locked || typeof id !== 'number') return;
+    closeClick = null; BK.hover = null; BK.chapter = id; setLocked(true);
+    await turnPage('ch' + id, true, 1.1);
+    chapterStep(id);
+  };
+  if (first) { setLocked(true); await narrate('M1_BOOK_02'); }
+  if (BK.opened.size === 3) {
+    setLocked(true); hint(null); await narrate('M1_BOOK_03');
+    actions([{ label: T.UI_BACK, onClick: () => { closeClick = null; closeHover = null; done.add('book'); leaveObject('book', async () => { await new Promise((r) => setTimeout(r, 300)); await openBook(0); }); } }]);
+    return;
+  }
+  setLocked(false); hint(T.M1_BOOK_HINT2, sub);
+}
+async function chapterStep(i) {
+  const c = CHAPTERS[i];
+  hint(c.title, c.year); actions([{ label: T.UI_CONTINUE, disabled: true }]);
+  await narrate(c.narr);
+  BK.opened.add(i);
+  actions([{ label: T.UI_CONTINUE, onClick: async () => { actions([]); await turnPage('contents', false, 1.0); contentsStep(false); } }]);
+}
+
+// ======================================================================
+// Shared close-up helpers
+// ======================================================================
+const closeUI = document.createElement('div'); closeUI.id = 'closeui'; stage.insertBefore(closeUI, $('hud'));
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function toStage(p) { camera.updateMatrixWorld(); const v = p.clone().project(camera); return [(v.x + 1) / 2 * 1920, (1 - v.y) / 2 * 1080]; }
+let fbTimer = null;
+function feedback(title, lines = [], kind = '') { // short feedback card above the buttons
+  closeUI.querySelector('.fbcard')?.remove(); clearTimeout(fbTimer);
+  if (!title) return;
+  const side = closeUI.dataset.fb === 'side';
+  const c = el('div', 'fbcard ' + kind + (side ? ' side' : '')); c.append(el('b', null, title)); for (const l of lines) c.append(el('p', null, l));
+  closeUI.append(c); gsap.fromTo(c, { opacity: 0, y: 12, xPercent: side ? 0 : -50 }, { opacity: 1, y: 0, xPercent: side ? 0 : -50, duration: 0.35, ease: 'power2.out' });
+}
+function clearCloseUI() { closeUI.innerHTML = ''; delete closeUI.dataset.fb; clearTimeout(fbTimer); }
+let AC = null;
+const ac = () => (AC ||= new (window.AudioContext || window.webkitAudioContext)());
+function keyClick() { // typewriter key: short filtered noise burst
+  try { const a = ac(), t = a.currentTime, b = a.createBuffer(1, Math.floor(a.sampleRate * 0.035), a.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 5);
+    const src = a.createBufferSource(); src.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 900; f.Q.value = 1.1;
+    const g = a.createGain(); g.gain.value = 0.5; src.connect(f).connect(g).connect(a.destination); src.start(t); } catch (e) { /* sound is optional */ }
+}
+function bell() {
+  try { const a = ac(), t = a.currentTime;
+    for (const [fr, amp] of [[2093, 0.22], [4186, 0.07], [3136, 0.05]]) { const o = a.createOscillator(); o.frequency.value = fr; const g = a.createGain(); g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5); o.connect(g).connect(a.destination); o.start(t); o.stop(t + 1.6); } } catch (e) { /* optional */ }
+}
+
+// ======================================================================
+// Wall: mission (two terms) -> positioning engraved -> enamel signs (claim) -> neon with endings
+// ======================================================================
+const WALL_OPTS = ['M1_WALL_O1', 'M1_WALL_O2', 'M1_WALL_O3', 'M1_WALL_O4', 'M1_WALL_O5'];
+const WALL_OK = ['M1_WALL_O1', 'M1_WALL_O2'];
+const signPivots = [2.35, 3.35, 4.35].map((x, i) => { // signs hang from their two top rivets and can swing
+  const pv = new THREE.Object3D(); pv.position.set(x, 1.62, -5.97); scene.add(pv);
+  for (const m of objMeshes([`CW_sign_${i + 1}`])) pv.attach(m); return pv;
+});
+const NEON_PARTS = T.M1_WALL_NEON.split(' / ');
+const NEON_ENDINGS = [NEON_PARTS[0].replace(T.M1_WALL_S3, '').trim(), ...NEON_PARTS.slice(1)];
+const NEON_CUES = [1.5, 2.75, 4.35, 6.3]; // seconds in M1_WALL_04 where each ending is spoken
+const neonEndTex = canvasTex(2048, 300, () => {}, true);
+function drawNeonEnding(text) {
+  const g = neonEndTex.image.getContext('2d'), w = 2048, h = 300; g.clearRect(0, 0, w, h);
+  g.font = '700 132px Nexa'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.shadowColor = '#e1007d'; g.shadowBlur = 42; g.strokeStyle = '#e1007d'; g.lineWidth = 16; g.strokeText(text, w / 2, h / 2 + 6);
+  g.shadowBlur = 12; g.strokeStyle = '#ff5cad'; g.lineWidth = 9; g.strokeText(text, w / 2, h / 2 + 6);
+  g.shadowBlur = 0; g.strokeStyle = '#ffd0e8'; g.lineWidth = 3.5; g.strokeText(text, w / 2, h / 2 + 6);
+  neonEndTex.needsUpdate = true;
+  const sg = neonEndShadowTex.image.getContext('2d'); sg.clearRect(0, 0, w, h); sg.font = '700 132px Nexa'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.lineJoin = 'round'; sg.lineCap = 'round';
+  sg.filter = 'blur(5px)'; sg.strokeStyle = 'rgba(45,20,25,0.55)'; sg.lineWidth = 8; sg.strokeText(text, w / 2, h / 2 + 6); sg.filter = 'none'; neonEndShadowTex.needsUpdate = true;
+}
+const neonEndShadowTex = canvasTex(2048, 300, () => {}, true);
+const neonEnd = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.32), new THREE.MeshBasicMaterial({ map: neonEndTex, transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }));
+const neonEndHalo = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.0), glowMat(glowTex(0.5, 0.22), 0));
+const neonEndShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.32), new THREE.MeshBasicMaterial({ map: neonEndShadowTex, transparent: true, depthWrite: false, opacity: 0 }));
+neonEnd.position.set(0, -0.37, -0.04); neonEndShadow.position.set(0, -0.39, -0.062); neonEndHalo.position.set(0, -0.37, -0.0632);
+named.NEON_anchor.add(neonEndHalo, neonEndShadow, neonEnd);
+const neonState = { end: 0, endFlick: 0 }; // end: target brightness of the ending line
+const WALL = { sel: [], locked: true, signLocked: true };
+
+async function wallEnter(fly) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  hint(T.M1_WALL_Q); closeUI.dataset.fb = 'side';
+  const [px, py] = toStage(new V3(1.15, 1.15, -5.95));
+  const row = el('div', 'chiprow'); row.style.left = px + 'px'; row.style.top = py + 'px'; closeUI.append(row);
+  const chips = {};
+  for (const id of WALL_OPTS) {
+    const b = el('button', 'chip', T[id]); b.disabled = true; chips[id] = b; row.append(b);
+    b.onclick = () => {
+      if (WALL.locked) return; const i = WALL.sel.indexOf(id);
+      if (i >= 0) WALL.sel.splice(i, 1); else if (WALL.sel.length < 2) WALL.sel.push(id); else return;
+      for (const k in chips) chips[k].classList.toggle('sel', WALL.sel.includes(k));
+      actions([{ label: T.UI_CHECK, disabled: WALL.sel.length < 2, onClick: check }]);
+    };
+  }
+  gsap.fromTo(row.children, { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.06, duration: 0.4, ease: 'power2.out', clearProps: 'opacity,transform' });
+  actions([{ label: T.UI_CHECK, disabled: true }]);
+  async function check() {
+    const wrong = WALL.sel.filter((id) => !WALL_OK.includes(id));
+    if (!wrong.length) {
+      WALL.locked = true; actions([]);
+      for (const id of WALL_OPTS) { chips[id].disabled = true; chips[id].classList.toggle('ok', WALL_OK.includes(id)); chips[id].classList.remove('sel'); }
+      feedback(T.UI_CORRECT, [T.M1_WALL_FB_OK], 'ok');
+      const r = { k: 0 }; gsap.to(r, { k: 1, duration: 2.4, delay: 0.6, ease: 'power1.inOut', onUpdate: () => drawPlaque(r.k) });
+      hint(T.M1_WALL_POS_H, T.M1_WALL_POS_CLAIM);
+      if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: official English wording of the positioning.');
+      await new Promise((res) => setTimeout(res, 900));
+      gsap.to(row, { opacity: 0, duration: 0.4 }); feedback(null);
+      await narrate('M1_WALL_02');
+      actions([{ label: T.UI_CONTINUE, onClick: wallSigns }]);
+      return;
+    }
+    feedback(T.UI_NOT_QUITE, wrong.map((id) => T[id + '_FB']), 'bad');
+    for (const id of wrong) { chips[id].classList.add('bad', 'shake'); }
+    actions([{ label: T.UI_CHECK, disabled: true }]);
+    setTimeout(() => {
+      for (const id of wrong) { chips[id].classList.remove('bad', 'shake', 'sel'); }
+      WALL.sel = WALL.sel.filter((id) => !wrong.includes(id));
+      actions([{ label: T.UI_CHECK, disabled: true }]);
+    }, 1500);
+  }
+  await narrate('M1_WALL_01');
+  WALL.locked = false; for (const id of WALL_OPTS) chips[id].disabled = false;
+  hint(T.M1_WALL_Q, T.M1_WALL_Q_HINT);
+}
+async function wallReview(fly) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  drawPlaque(1); hint(T.M1_WALL_POS_H, T.M1_WALL_POS_CLAIM);
+  actions([{ label: T.UI_CONTINUE, onClick: () => wallNeon(true) }]);
+  narrate('M1_WALL_02');
+}
+function signHit() { const h = ray.intersectObjects(signPivots, true); if (!h.length) return null; let o = h[0].object; while (o && !signPivots.includes(o)) o = o.parent; return o ? signPivots.indexOf(o) : null; }
+function swing(pv) { gsap.killTweensOf(pv.rotation); gsap.timeline().to(pv.rotation, { z: 0.09, duration: 0.18, ease: 'sine.out' }).to(pv.rotation, { z: -0.065, duration: 0.32, ease: 'sine.inOut' })
+  .to(pv.rotation, { z: 0.04, duration: 0.3, ease: 'sine.inOut' }).to(pv.rotation, { z: -0.018, duration: 0.28, ease: 'sine.inOut' }).to(pv.rotation, { z: 0, duration: 0.3, ease: 'sine.out' }); }
+async function wallSigns() {
+  actions([]); note(null); hint(null); clearCloseUI();
+  await flyTo(WALL_VIEWS.signs, 1.3);
+  hint(T.M1_WALL_Q2, T.M1_WALL_Q2_HINT); WALL.signLocked = true;
+  let hov = null;
+  closeHover = () => { const i = WALL.signLocked ? null : signHit(); if (i !== hov) { hov = i; signPivots.forEach((pv, k) => gsap.to(pv.position, { z: -5.97 + (k === i ? 0.014 : 0), duration: 0.25, ease: 'power2.out' })); } return i !== null; };
+  closeClick = async () => {
+    const i = signHit(); if (i === null || WALL.signLocked) return;
+    const id = ['M1_WALL_S1', 'M1_WALL_S2', 'M1_WALL_S3'][i];
+    if (id !== 'M1_WALL_S3') { swing(signPivots[i]); feedback(T.UI_NOT_QUITE, [T[id + '_FB']], 'bad'); return; }
+    WALL.signLocked = true; inviteOn = false; closeHover = null; closeClick = null; renderer.domElement.style.cursor = 'default'; signPivots.forEach((pv) => gsap.to(pv.position, { z: -5.97, duration: 0.25 }));
+    gsap.timeline().to(signPivots[i].scale, { x: 1.06, y: 1.06, duration: 0.22, ease: 'power2.out' }).to(signPivots[i].scale, { x: 1, y: 1, duration: 0.5, ease: 'elastic.out(1, 0.5)' });
+    feedback(T.UI_CORRECT, [T.M1_WALL_FB2_OK], 'ok');
+    await new Promise((res) => setTimeout(res, 1600));
+    wallNeon();
+  };
+  await narrate('M1_WALL_03'); WALL.signLocked = false; inviteOn = true;
+}
+async function wallNeon(review = false) {
+  stopNarration(); feedback(null); actions([]); hint(null);
+  await flyTo(WALL_VIEWS.neon, 1.3);
+  hint(T.M1_WALL_S3, review ? T.M1_WALL_TIP : '');
+  if (review) actions([{ label: T.UI_BACK, onClick: () => { stopNarration(); leaveObject('wall'); } }]);
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: English endings for the neon sign.');
+  const p = narrate('M1_WALL_04'); const a = cur && cur.a; let shown = -1;
+  const iv = setInterval(() => { // endings follow the narration
+    const t = a ? a.currentTime : 0; let k = -1; NEON_CUES.forEach((c, i) => { if (t >= c) k = i; });
+    if (k !== shown && k >= 0) { shown = k; drawNeonEnding(NEON_ENDINGS[k]); neonState.end = 1; neonState.endFlick = tGlow; }
+  }, 50);
+  await p; clearInterval(iv);
+  if (shown < NEON_ENDINGS.length - 1) { drawNeonEnding(NEON_ENDINGS[NEON_ENDINGS.length - 1]); neonState.end = 1; neonState.endFlick = tGlow; }
+  if (review) return;
+  hint(T.M1_WALL_TIP);
+  await narrate('M1_WALL_05');
+  actions([{ label: T.UI_BACK, onClick: () => { note(null); done.add('wall'); leaveObject('wall'); } }]);
+}
+
+// ======================================================================
+// Typewriter: knowledge check, words are typed into the gaps
+// ======================================================================
+const GAP_OK = ['M1_CASE_W1', 'M1_CASE_W2', 'M1_CASE_W3', 'M1_CASE_W4', 'M1_CASE_W5'];
+const TWX = { slots: [null, null, null, null, null], tries: 0, sel: null, locked: true, solved: false };
+const blankPaper = canvasTex(64, 64, (g) => { g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, 64, 64); });
+function drawPaperFilled() { // the room view shows the finished brand text afterwards
+  const g = paperTex.image.getContext('2d'), w = paperTex.image.width, h = paperTex.image.height;
+  g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); g.fillStyle = '#2b2a28'; g.font = '400 31px "Courier New", Courier, monospace';
+  wrap(g, T.M1_CASE_TEXT.replace(/\[(\d)\]/g, (m, d) => T[GAP_OK[+d - 1]]), 70, 120, w - 140, 50); paperTex.needsUpdate = true;
+}
+async function typewriterEnter(fly, review = false) {
+  const paper = named.TW_paper; paper.material.map = blankPaper; paper.material.needsUpdate = true; closeUI.dataset.fb = 'side';
+  const restorePaper = () => { paper.material.map = paperTex; paper.material.needsUpdate = true; };
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  const f = paperFrame();
+  const tl = toStage(f.c.clone().addScaledVector(f.right, -f.w / 2).addScaledVector(f.up, f.h / 2));
+  const br = toStage(f.c.clone().addScaledVector(f.right, f.w / 2).addScaledVector(f.up, -f.h / 2));
+  const W = br[0] - tl[0], H = br[1] - tl[1];
+  const sheet = el('div', 'sheet'); Object.assign(sheet.style, { left: tl[0] + 'px', top: tl[1] + 'px', width: W + 'px', height: H + 'px', padding: `${H * 0.05}px ${W * 0.07}px`, fontSize: (W * 0.036) + 'px' });
+  const gaps = [], txt = el('div', 'txt'); sheet.append(txt);
+  T.M1_CASE_TEXT.split(/\[(\d)\]/).forEach((part, i) => {
+    if (i % 2 === 0) txt.append(document.createTextNode(part));
+    else { const g = el('span', 'gap', ' '); g.dataset.i = String(+part - 1); gaps[+part - 1] = g; txt.append(g); }
+  });
+  closeUI.append(sheet); gsap.fromTo(sheet, { opacity: 0 }, { opacity: 1, duration: 0.5, clearProps: 'opacity' });
+  if (review) { // revisit: the finished text, nothing to do
+    gaps.forEach((g, i) => { g.textContent = T[GAP_OK[i]]; g.classList.add('filled', 'ok'); });
+    hint(T.M1_CASE_REVIEW_H);
+    actions([{ label: T.UI_BACK, onClick: () => { restorePaper(); leaveObject('typewriter'); } }]);
+    return;
+  }
+  // the words are printed at the bottom of the same sheet, like a worksheet
+  const bank = el('div', 'bank'); Object.assign(bank.style, { left: (W * 0.07) + 'px', right: (W * 0.07) + 'px', bottom: (H * 0.09) + 'px' }); sheet.append(bank); // the lowest part of the sheet hides behind the platen
+  const chips = {};
+  for (const id of WORDS) { const b = el('button', 'word', T[id]); b.dataset.id = id; b.disabled = true; chips[id] = b; bank.append(b); }
+  gsap.fromTo(bank.children, { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: 0.04, duration: 0.35, ease: 'power2.out', clearProps: 'opacity,transform' });
+  const carriage = named.TW_carriage, cx0 = carriage.position.x;
+  const refreshCheck = () => actions(TWX.solved ? [] : [{ label: T.M1_CASE_BTN, disabled: TWX.locked || TWX.slots.some((v) => !v), onClick: check }, ...(TWX.tries >= 2 ? [{ label: T.UI_SOLUTION, ghost: true, disabled: TWX.locked, onClick: solve }] : [])]);
+  function typeInto(i, id, fast) {
+    const g = gaps[i], word = T[id]; g.classList.add('filled'); g.textContent = ''; let k = 0;
+    return new Promise((res) => { const step = () => {
+      if (k < word.length) { g.textContent += word[k++]; if (!fast || k % 2) keyClick(); carriage.position.x = Math.max(cx0 - 0.03, carriage.position.x - 0.0016); setTimeout(step, fast ? 28 : 55 + Math.random() * 40); }
+      else { gsap.to(carriage.position, { x: cx0, duration: 0.35, ease: 'power2.inOut' }); res(); } }; step(); });
+  }
+  function giveBack(i) { const id = TWX.slots[i]; if (!id) return; TWX.slots[i] = null; chips[id].classList.remove('used'); gaps[i].textContent = ' '; gaps[i].classList.remove('filled', 'ok', 'bad'); }
+  async function place(id, i) {
+    if (TWX.locked || TWX.solved) return;
+    if (TWX.slots[i]) giveBack(i);
+    const prev = TWX.slots.indexOf(id); if (prev >= 0) giveBack(prev);
+    TWX.slots[i] = id; chips[id].classList.add('used'); chips[id].classList.remove('sel'); TWX.sel = null;
+    refreshCheck(); await typeInto(i, id); refreshCheck();
+  }
+  gaps.forEach((g, i) => { g.onclick = () => { if (TWX.locked || TWX.solved) return; if (TWX.sel) place(TWX.sel, i); else if (TWX.slots[i]) { giveBack(i); refreshCheck(); } }; });
+  // drag a word, or tap it and then a gap
+  for (const id of WORDS) {
+    const b = chips[id];
+    b.onpointerdown = (e) => {
+      if (TWX.locked || TWX.solved) return; e.preventDefault();
+      const r = stage.getBoundingClientRect(), sx = (x) => (x - r.left) / SCALE, sy = (y) => (y - r.top) / SCALE;
+      const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
+      const move = (ev) => {
+        if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { ghost = b.cloneNode(true); ghost.style.fontSize = getComputedStyle(b).fontSize; ghost.style.background = '#fbf8f0'; ghost.classList.add('dragghost'); ghost.classList.remove('sel'); closeUI.append(ghost); b.style.opacity = '0.35'; }
+        if (!ghost) return; ghost.style.left = sx(ev.clientX) + 'px'; ghost.style.top = sy(ev.clientY) + 'px';
+        ghost.style.display = 'none'; const t = document.elementFromPoint(ev.clientX, ev.clientY); ghost.style.display = '';
+        const g = t && t.closest ? t.closest('.gap') : null; if (over && over !== g) over.classList.remove('over'); over = g; if (g) g.classList.add('over');
+      };
+      const up = () => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up); b.style.opacity = '';
+        if (ghost) { ghost.remove(); if (over) { over.classList.remove('over'); place(id, +over.dataset.i); } }
+        else { TWX.sel = TWX.sel === id ? null : id; for (const k in chips) chips[k].classList.toggle('sel', TWX.sel === k); }
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    };
+  }
+  async function success(solutionShown) {
+    TWX.solved = true; TWX.locked = true; actions([]); gaps.forEach((g) => { g.classList.remove('bad'); g.classList.add('ok'); });
+    for (const k in chips) chips[k].disabled = true; bell();
+    feedback(solutionShown ? T.UI_SOLUTION_SHOWN : T.UI_CORRECT, [solutionShown ? T.M1_CASE_FB_SOL : T.M1_CASE_FB_OK], 'ok'); gsap.to(bank, { opacity: 0, duration: 0.5 });
+    drawPaperFilled();
+    await new Promise((res) => setTimeout(res, 1200));
+    actions([{ label: T.UI_BACK, onClick: () => { feedback(null); note(null); restorePaper(); done.add('typewriter'); leaveObject('typewriter'); } }]);
+  }
+  async function check() {
+    const wrong = TWX.slots.map((id, i) => (id === GAP_OK[i] ? -1 : i)).filter((i) => i >= 0);
+    if (!wrong.length) return success(false);
+    TWX.tries++; TWX.locked = true; refreshCheck();
+    wrong.forEach((i) => gaps[i].classList.add('bad'));
+    const lines = [...new Set(wrong.map((i) => T[TWX.slots[i] + '_FB']).filter(Boolean))];
+    feedback(T.M1_CASE_FB_RETRY, lines, 'bad');
+    await new Promise((res) => setTimeout(res, 1800));
+    wrong.forEach((i) => giveBack(i)); TWX.locked = false;
+    refreshCheck();
+  }
+  async function solve() {
+    TWX.locked = true; actions([]); feedback(null);
+    for (let i = 0; i < 5; i++) { if (TWX.slots[i] !== GAP_OK[i]) { giveBack(i); const id = GAP_OK[i]; const j = TWX.slots.indexOf(id); if (j >= 0) giveBack(j); TWX.slots[i] = id; chips[id].classList.add('used'); await typeInto(i, id, true); } }
+    success(true);
+  }
+  hint(T.M1_CASE_Q, T.UI_DRAG_HINT); refreshCheck();
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: official English brand text.');
+  await narrate('M1_CASE_01');
+  TWX.locked = false; for (const k in chips) chips[k].disabled = false; refreshCheck();
+}
+
+// ======================================================================
+// End of the room: your poll answer next to what makes Satino strong, then the door opens
+// ======================================================================
+
+const doorLight = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.3), new THREE.MeshBasicMaterial({ toneMapped: false, map: canvasTex(256, 512, (g) => {
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#fff3f8'); gr.addColorStop(1, '#ffd7eb'); g.fillStyle = gr; g.fillRect(0, 0, 256, 512);
+  const r = g.createRadialGradient(128, 300, 10, 128, 300, 260); r.addColorStop(0, 'rgba(255,255,255,0.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 512); }, true) }));
+doorLight.position.set(7.2, 1.12, -6.2); scene.add(doorLight);
+async function toNextRoom() {
+  mode = 'busy'; updateRing(); keys.clear(); hint(null);
+  await walkTo(new V3(7.2, 0, -5.45)); await turnTo(Math.PI);
+  await new Promise((res) => setTimeout(res, 300));
+  $('betaend').textContent = T.BETA_END_T; $('betaend').classList.remove('hidden');
+}
+async function moduleEnd() {
+  mode = 'busy'; hint(null); keys.clear();
+  const card = el('div'); card.id = 'endcard';
+  const [title, rest] = T.M1_END_T2.split(': ');
+  const you = el('div', 'you'); you.append(el('h3', null, T.M1_END_T1)); const ul1 = el('ul'); for (const id of BK.sel) ul1.append(el('li', null, T[id])); you.append(ul1);
+  const sat = el('div'); sat.append(el('h3', null, title)); const ul2 = el('ul'); for (const t of rest.split(' · ')) ul2.append(el('li', null, t.charAt(0).toUpperCase() + t.slice(1))); sat.append(ul2);
+  card.append(you, sat); closeUI.append(card);
+  gsap.fromTo(card, { opacity: 0, scale: 0.96, xPercent: -50, yPercent: -50 }, { opacity: 1, scale: 1, xPercent: -50, yPercent: -50, duration: 0.5, ease: 'power2.out' });
+  gsap.fromTo(ul2.children, { opacity: 0, x: 16 }, { opacity: 1, x: 0, stagger: 0.9, delay: 4.5, duration: 0.5, clearProps: 'opacity,transform' });
+  await narrate('M1_END_01');
+  actions([{ label: T.UI_CONTINUE, onClick: async () => {
+    actions([]); await new Promise((res) => gsap.to(card, { opacity: 0, duration: 0.4, onComplete: res })); card.remove();
+    gsap.to(named.DOR_leaf.rotation, { y: -1.35, duration: 1.8, ease: 'power2.inOut' }); R.doorOpen = true;
+    mode = 'room'; updateRing(); hint(T.M1_END_02);
+    await narrate('M1_END_02');
+  } }]);
+}
+// ======================================================================
+// Lobby (Module 0): the second baked room, left of the archive in the Satino house
+// ======================================================================
+const LX = -8.4; // origin of the lobby in the house; the archive sits at x = 0
+const deg = THREE.MathUtils.radToDeg;
+const LAYERS = { archive: [], lobby: [], house: [] };
+{ // everything built so far belongs to the archive (lights, shadow catcher and the two characters excepted)
+  const keep = [catcher, key.target, bookSpot.target, CH.woman.root, CH.man.root];
+  LAYERS.archive = scene.children.filter((o) => !o.isLight && !keep.includes(o));
+}
+const NL = {}; // lobby nodes by name (names repeat between the rooms)
+const PLAN = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const [name, rest = ''] = T['M0_PLAN_R' + i].split(' – '); return { name, rest }; });
+const boardTex = canvasTex(1024, 1484, () => {});
+function drawBoard(lit = -1) { // plan of the house; rows up to `lit` light up while the narrator walks through it, the lobby is the current room
+  const g = boardTex.image.getContext('2d'), w = 1024;
+  g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, 1484); g.fillStyle = PINK; g.fillRect(0, 0, w, 14);
+  const [rooms, mins = ''] = T.M0_PLAN_T_TOTAL.split(' · ');
+  g.fillStyle = '#5f5f5e'; g.font = '300 34px Nexa'; g.fillText(T.M0_PLAN_TITLE.toUpperCase(), 70, 110);
+  g.fillStyle = '#1d1d1b'; g.font = '700 62px Nexa'; g.fillText(rooms, 70, 190);
+  g.fillStyle = '#5f5f5e'; g.font = '300 34px Nexa'; g.fillText(mins, 70, 240);
+  PLAN.forEach(({ name, rest }, i) => {
+    const y = 330 + i * 132, now = i === 0, on = i <= lit;
+    g.fillStyle = now ? PINK : on ? '#fbd9ea' : '#f3eee8'; g.beginPath(); g.roundRect(70, y, w - 140, 108, 18); g.fill();
+    g.fillStyle = now ? '#ffffff' : PINK; g.font = '700 44px Nexa'; g.fillText(String(i), 104, y + 70);
+    g.fillStyle = now ? '#ffffff' : '#1d1d1b'; g.font = '700 36px Nexa'; g.fillText(name, 170, y + 50);
+    g.fillStyle = now ? '#ffd7eb' : '#5f5f5e'; g.font = '300 28px Nexa'; g.fillText(rest, 170, y + 88);
+  });
+  boardTex.needsUpdate = true;
+}
+drawBoard();
+const lobbySignTex = canvasTex(768, 256, (g, w, h) => {
+  g.fillStyle = '#f8f7f3'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, 18, h);
+  g.fillStyle = '#5f5f5e'; g.font = '300 52px Nexa'; g.fillText(T.UI_ROOM.replace('{n}', '1'), 70, 100);
+  g.fillStyle = '#1d1d1b'; g.font = '700 70px Nexa'; g.fillText(PLAN[1].name, 70, 190);
+});
+const tabletTex = canvasTex(512, 352, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#f24996'); gr.addColorStop(1, PINK); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ffffff'; g.font = '700 64px Nexa'; g.textAlign = 'center'; g.fillText(T.M0_TABLET_T1, w / 2, h / 2 + 10);
+  g.font = '300 30px Nexa'; g.fillText(T.M0_TABLET_T2, w / 2, h / 2 + 60);
+});
+lobbyGltf.scene.position.x = LX;
+lobbyGltf.scene.traverse((o) => {
+  NL[o.name] = o; if (!o.isMesh) return;
+  const m = o.material, n = o.name;
+  if (n === 'SCR_display') { o.material = new THREE.MeshBasicMaterial({ map: posterTex, toneMapped: false }); return; }
+  if (n === 'ENV_window_glass') { o.material = new THREE.MeshBasicMaterial({ color: '#eaf4f8', transparent: true, opacity: 0.14, depthWrite: false }); o.renderOrder = 2; return; }
+  if (n.startsWith('DET_sconce_shade')) { o.material = new THREE.MeshBasicMaterial({ color: '#fff3df', toneMapped: false }); return; }
+  if (n === 'DET_tablet_display') { o.material = new THREE.MeshBasicMaterial({ map: tabletTex, toneMapped: false }); return; }
+  if (n === 'DET_brochure_stand') { o.material = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.16, depthWrite: false }); return; }
+  if (n.startsWith('PLT_')) { // the big plants are lit live (too many leaves for the lightmap); their shadows are in the bake
+    o.material = m.clone(); o.material.color.multiply(COOL); o.material.envMap = env; o.material.envMapIntensity = 0.3;
+    const lf = m.name.startsWith('M_leaf_paddle') ? 'leaf_paddle' : m.name.startsWith('M_leaflet') ? 'leaf_narrow' : null;
+    if (lf) { o.material.map = TX[lf + '_albedo']; o.material.normalMap = TX[lf + '_normal']; o.material.normalScale = new THREE.Vector2(0.8, 0.8); o.material.side = THREE.DoubleSide; }
+    if (m.name === 'M_planter_stone') { o.material.map = TX.concrete_albedo; o.material.normalMap = TX.concrete_normal; o.material.roughnessMap = TX.concrete_rough; o.material.roughness = 1; o.material.color.set(1, 1, 1).multiply(COOL); }
+    return;
+  }
+  if (!o.geometry.attributes.uv1) return;
+  let map = null, white = false;
+  if (n === 'BRD_panel') { map = boardTex; white = true; }
+  if (n === 'DOR_sign') { map = lobbySignTex; white = true; }
+  if (map) { map.flipY = false; map.needsUpdate = true; }
+  o.material = bakedMat(m, lobbyLm, map, white); bakedMats.push(o.material);
+});
+scene.add(lobbyGltf.scene);
+lobbyGltf.scene.updateMatrixWorld(true);
+const outsideL = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 1.9), new THREE.MeshBasicMaterial({ map: outsideTex }));
+outsideL.position.set(LX - 0.17, 1.7, -2.9); outsideL.rotation.y = Math.PI / 2; scene.add(outsideL);
+const doorLightL = doorLight.clone(); doorLightL.position.x += LX; scene.add(doorLightL);
+// room reflection probe for the lobby: one cube capture of the baked room (no people), box-projected in the shader
+ENV_BOX.min.set(LX, 0, -6); ENV_BOX.max.set(LX + 8, 3, 0); ENV_BOX.pos.set(LX + 4, 1.3, -3);
+const roomEnvL = (() => {
+  const tmp = new THREE.Scene(); tmp.background = new THREE.Color().setRGB(0.33, 0.31, 0.29);
+  tmp.add(new THREE.HemisphereLight('#fff3e6', '#cbbfae', 0.95));
+  // the dollhouse is open at the front, right and top; a real room would show wall and ceiling there, not the bright page
+  const vw = (w, h, pos, ry, rx, c) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...c), side: THREE.DoubleSide })); p.position.set(...pos); p.rotation.set(rx, ry, 0); tmp.add(p); };
+  vw(8.4, 3.2, [LX + 4, 1.5, 0.05], 0, 0, [0.36, 0.34, 0.31]);
+  vw(6.4, 3.2, [LX + 8.05, 1.5, -3], -Math.PI / 2, 0, [0.37, 0.35, 0.32]);
+  vw(8.4, 6.4, [LX + 4, 3.02, -3], 0, Math.PI / 2, [0.30, 0.29, 0.27]);
+  const par = lobbyGltf.scene.parent; tmp.add(lobbyGltf.scene, outsideL);
+  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const cc = new THREE.CubeCamera(0.05, 40, rt); cc.position.copy(ENV_BOX.pos);
+  cc.update(renderer, tmp);
+  par.add(lobbyGltf.scene); scene.add(outsideL);
+  const pm = new THREE.PMREMGenerator(renderer); const tex = pm.fromCubemap(rt.texture).texture; pm.dispose(); rt.dispose();
+  return tex;
+})();
+for (const mt of bakedMats) { mt.envMap = roomEnvL; mt.envMapIntensity = mt.userData.env; mt.needsUpdate = true; }
+const lobbyMeshes = (prefixes) => objMeshesIn(lobbyGltf.scene, prefixes);
+const boxOf = (o) => new THREE.Box3().setFromObject(o);
+function wallFrame(mesh) { const b = boxOf(mesh); return { c: b.getCenter(new V3()), w: b.max.x - b.min.x, h: b.max.y - b.min.y, z: b.max.z }; }
+const NAV_LOBBY = { rects: ['OBJ_bench', 'OBJ_reception', 'OBJ_postcards', 'OBJ_mailbox', 'PLT_corner', 'PLT_front', 'DET_products', 'OBJ_screen']
+  .filter((n) => NL[n]).map((n) => { const b = boxOf(NL[n]); return [b.min.x - LX, b.max.x - LX, -b.max.z, -b.min.z]; }), circles: [] };
+
+// close-up views of the lobby objects
+const FRONT = new V3(0, 0, 1);
+function screenView() { const f = wallFrame(NL.SCR_display), vh = f.w * 1.3 * 9 / 16; return { target: new V3(f.c.x, f.c.y + vh * 0.05, f.z), dir: FRONT, up: UP, dist: 24, fov: deg(2 * Math.atan(vh / 2 / 24)) }; }
+function boardView() { const f = wallFrame(NL.BRD_panel), vh = f.h * 1.32, vw = vh * 16 / 9; return { target: new V3(f.c.x + vw * 0.17, f.c.y, f.z), dir: FRONT, up: UP, dist: 24, fov: deg(2 * Math.atan(vh / 2 / 24)) }; }
+const PC_DIR = new V3(-0.32, 0.3, 1).normalize();
+function postcardsView() { const a = boxOf(NL.OBJ_postcards).getCenter(new V3()), b = boxOf(NL.OBJ_mailbox).getCenter(new V3()); return { target: new V3((a.x + b.x) / 2 - 0.55, 1.0, (a.z + b.z) / 2), dir: PC_DIR, up: UP, dist: 24, fov: 8.5 }; }
+const scr = wallFrame(NL.SCR_display), brd = wallFrame(NL.BRD_panel), pcs = boxOf(NL.OBJ_postcards).getCenter(new V3());
+Object.assign(OBJ, {
+  screen: { spot: new V3(scr.c.x, 0, -4.45), yaw: Math.PI, meshes: lobbyMeshes(['SCR_']), glow: lobbyMeshes(['SCR_bezel']), view: screenView, enter: screenEnter, review: (fly) => screenEnter(fly, true), hide: () => charMeshes() },
+  board: { spot: new V3(brd.c.x - 0.1, 0, -4.7), yaw: Math.PI, meshes: lobbyMeshes(['BRD_']), glow: lobbyMeshes(['BRD_']), view: boardView, enter: boardEnter, review: (fly) => boardEnter(fly, true), hide: () => charMeshes() },
+  postcards: { spot: new V3(pcs.x - 0.62, 0, pcs.z + 0.62), yaw: Math.atan2(0.62, -0.62), meshes: lobbyMeshes(['PCS_', 'MBX_']), glow: lobbyMeshes(['PCS_']), view: postcardsView, enter: postcardsEnter, review: (fly) => postcardsEnter(fly, true), hide: () => charMeshes() },
+});
+addGlowable(['screen', 'board', 'postcards']);
+makeHalos(['screen', 'board', 'postcards']);
+LAYERS.lobby = scene.children.filter((o) => !o.isLight && !LAYERS.archive.includes(o) && ![catcher, key.target, bookSpot.target, CH.woman.root, CH.man.root].includes(o));
+
+// ======================================================================
+// Rooms: the player is always in one of them; the other one is hidden (it would block the view)
+// ======================================================================
+const ROOMS = {
+  lobby: { key: 'lobby', n: 0, x: LX, nav: NAV_LOBBY, order: ['screen', 'board', 'postcards'], done: new Set(), doorOpen: false, endStarted: false, unlocked: true, introPlayed: false,
+    view: fitRoomView(LX), doors: lobbyMeshes(['DOR_']), doorLight: doorLightL, start: [LX + 4.4, -1.6, 0.35], intro: 'M0_ROOM_01',
+    allDone: () => hint(T.UI_DOOR_OPEN), exit: () => goToArchive() },
+  archive: { key: 'archive', n: 1, x: 0, nav: NAV_ARCHIVE, order: ['book', 'wall', 'typewriter'], done, doorOpen: false, endStarted: false, unlocked: false, introPlayed: false,
+    view: VIEW_ROOM, doors: doorMeshes, doorLight, start: [3.7, -1.5, 0.6], intro: 'M1_ROOM_01',
+    allDone: () => moduleEnd(), exit: () => toNextRoom() },
+};
+const doorTargets = () => (R.doorOpen ? [...R.doors, R.doorLight] : R.doors);
+function placeLights(x) { key.position.set(x - 3.5, 9, -1.5); key.target.position.set(x + 4, 0, -3); key.target.updateMatrixWorld(); catcher.position.x = x + 4; }
+function setLayers(on) { for (const k in LAYERS) for (const o of LAYERS[k]) o.visible = !!on[k]; HOUSE.visible = !!on.house; }
+function enterRoom(k) {
+  R = ROOMS[k]; ORDER = R.order; done = R.done; doorMeshes = R.doors; buildNav(R); placeLights(R.x);
+  for (const h in halos) { halos[h].on = false; for (const s of halos[h].shells) s.visible = false; }
+  updateProgress();
+}
+function jumpToView(v) { view.target.copy(v.target); view.dir.copy(v.dir); view.up.copy(v.up || UP); view.fov = v.fov; view.dist = v.dist || 24; applyView(); }
+function setRoomLight(root, k) { root.traverse((o) => { if (o.isMesh && o.material && o.material.lightMap) { o.material.lightMapIntensity = Math.PI * LM_K * k; if (o.material.userData.env !== undefined) o.material.envMapIntensity = o.material.userData.env * k; } }); }
+
+// ======================================================================
+// The Satino house: eight rooms like a cut-open doll's house (lobby and archive are the real rooms)
+// ======================================================================
+const HOUSE = new THREE.Group(); scene.add(HOUSE); HOUSE.visible = false;
+const FLOOR_H = 3.35;
+const SLOTS = [[LX, 0], [0, 0], [8.4, 0], [16.8, 0], [16.8, FLOOR_H], [8.4, FLOOR_H], [0, FLOOR_H], [LX, FLOOR_H]]; // ground floor left to right, then upstairs back, the roof terrace on the lobby wing
+const HM = {
+  wall: new THREE.MeshStandardMaterial({ color: '#fbf8f4', roughness: 0.92 }),
+  inner: new THREE.MeshStandardMaterial({ color: '#f4efe9', roughness: 0.92 }),
+  slab: new THREE.MeshStandardMaterial({ color: '#ebe4dc', roughness: 0.9 }),
+  deck: new THREE.MeshStandardMaterial({ color: '#c8a57c', roughness: 0.8 }),
+  rail: new THREE.MeshStandardMaterial({ color: '#3a3a3a', roughness: 0.5, metalness: 0.4 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#dfeef3', roughness: 0.1, transparent: true, opacity: 0.25 }),
+  pink: new THREE.MeshStandardMaterial({ color: PINK, roughness: 0.7 }),
+  plant: new THREE.MeshStandardMaterial({ color: '#6f9a63', roughness: 0.9 }),
+};
+function hbox(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); HOUSE.add(m); return m; }
+for (let i = 2; i <= 6; i++) { // the rooms still to come: empty shells
+  const [x, y] = SLOTS[i];
+  hbox(8.4, 0.35, 6.2, HM.slab, x + 4, y - 0.175, -3.05);
+  hbox(8.4, 3.0, 0.2, HM.inner, x + 4, y + 1.5, -6.1);
+  hbox(0.4, 3.0, 6.2, HM.wall, x - 0.2, y + 1.5, -3.05);
+}
+hbox(0.22, 3.0, 6.2, HM.wall, -0.29, 1.5, -3.05); // between lobby and archive
+hbox(0.4, 2 * FLOOR_H, 6.2, HM.wall, 25.4, FLOOR_H, -3.05); // outer wall on the right
+hbox(25.8 + 0.4, 0.3, 6.4, HM.slab, 25.4 / 2 - 0.2, 2 * FLOOR_H - 0.2, -3.1); // roof over the upper floor
+hbox(25.4 - LX + 0.6, 0.32, 6.6, HM.slab, (LX + 25.4) / 2, -0.28, -3.0); // base plate
+{ // roof terrace on the lobby wing: deck, glass railing, a pink parasol and two planters
+  const [x, y] = SLOTS[7];
+  hbox(8.4, 0.35, 6.2, HM.slab, x + 4, y - 0.175, -3.05);
+  hbox(8.2, 0.05, 6.0, HM.deck, x + 4.1, y + 0.025, -3.05);
+  hbox(8.2, 1.0, 0.03, HM.glass, x + 4.1, y + 0.55, -0.1); hbox(8.2, 0.05, 0.06, HM.rail, x + 4.1, y + 1.07, -0.1);
+  hbox(0.03, 1.0, 6.0, HM.glass, x + 0.05, y + 0.55, -3.05); hbox(0.06, 0.05, 6.0, HM.rail, x + 0.05, y + 1.07, -3.05);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 10), HM.rail); pole.position.set(x + 3.2, y + 1.15, -3.2); HOUSE.add(pole);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.5, 24), HM.pink); shade.position.set(x + 3.2, y + 2.3, -3.2); HOUSE.add(shade);
+  for (const px of [x + 6.6, x + 7.3]) { hbox(0.5, 0.5, 0.5, HM.inner, px, y + 0.25, -5.4); const b = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 10), HM.plant); b.position.set(px, y + 0.8, -5.4); HOUSE.add(b); }
+}
+const houseMeshes = []; HOUSE.traverse((o) => { if (o.isMesh) houseMeshes.push(o); });
+function houseView() { const vw = (25.6 - LX) * 1.1, vh = vw * 9 / 16; return { target: new V3((LX + 25.6) / 2, 3.4, -3), dir: new V3(0.14, 0.24, 1).normalize(), up: UP, dist: 70, fov: deg(2 * Math.atan(vh / 2 / 70)) }; }
+
+// labels over the rooms (crisp HTML) and the path from one room to the next
+const houseUI = document.createElement('div'); houseUI.id = 'houseui'; stage.insertBefore(houseUI, $('hud'));
+const LOCK_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const CHECK_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const labelAnchor = (i) => { const [x, y] = SLOTS[i]; return toStage(new V3(x + 4, y + 3.25, -0.4)); };
+const SLOT_ROOM = ['lobby', 'archive']; // house slot -> playable room (the others follow later)
+const roomDone = (rm) => rm.order.every((k) => rm.done.has(k));
+function houseStates(nextKey) { // label state per slot: done / now (you are here) / open / next / locked
+  return PLAN.map((p, i) => {
+    const rm = ROOMS[SLOT_ROOM[i]];
+    if (!rm || !rm.unlocked) return SLOT_ROOM[i] === nextKey ? 'next' : 'locked';
+    if (rm === R) return 'now';
+    return roomDone(rm) ? 'done' : 'open';
+  });
+}
+function showHouseUI(states, onPick) {
+  houseUI.innerHTML = ''; houseUI.classList.remove('hidden');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 1920 1080'); houseUI.append(svg);
+  const labels = PLAN.map((p, i) => {
+    const st = states[i], l = el(onPick ? 'button' : 'div', 'hlabel ' + st);
+    l.innerHTML = `<b>${i}</b><span>${p.name}</span><i>${st === 'done' ? CHECK_SM : st === 'locked' ? LOCK_SM : ''}</i>`;
+    const [lx, ly] = labelAnchor(i); Object.assign(l.style, { left: lx + 'px', top: ly + 'px' }); houseUI.append(l);
+    if (onPick) { l.classList.add('click'); l.onclick = () => onPick(i, st); }
+    return l;
+  });
+  gsap.fromTo(labels, { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.05, duration: 0.4, ease: 'power2.out', clearProps: 'transform' });
+  return { svg, labels };
+}
+function drawPath(svg, from, to, dur) { // dashed magenta arc from one label to the next
+  const [ax, ay] = labelAnchor(from), [bx, by] = labelAnchor(to), mx = (ax + bx) / 2, my = Math.min(ay, by) - 90;
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', `M${ax} ${ay - 26} Q${mx} ${my} ${bx} ${by - 26}`); p.setAttribute('class', 'hpath'); svg.append(p);
+  const len = p.getTotalLength(); p.style.strokeDasharray = `${len}`; p.style.strokeDashoffset = `${len}`;
+  return new Promise((res) => gsap.to(p.style, { strokeDashoffset: 0, duration: dur, ease: 'power1.inOut', onComplete: () => { p.style.strokeDasharray = '10 12'; p.classList.add('flow'); res(); } }));
+}
+function hideHouseUI() { return new Promise((res) => gsap.to(houseUI, { opacity: 0, duration: 0.4, onComplete: () => { houseUI.classList.add('hidden'); houseUI.style.opacity = ''; houseUI.innerHTML = ''; res(); } })); }
+const meshesOf = (objs) => { const out = []; for (const o of objs) o.traverse((m) => { if (m.isMesh && !m.material.isShaderMaterial && m.material.opacity !== undefined && m.material.visible !== false) out.push(m); }); return out; };
+function setOpacity(meshes, v) { for (const m of meshes) for (const mt of (Array.isArray(m.material) ? m.material : [m.material])) { rememberMat(mt); mt.transparent = true; mt.opacity = v * mt.userData.baseOpacity; mt.needsUpdate = true; } }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ROOM_MESHES = { lobby: meshesOf([lobbyGltf.scene, outsideL]), archive: meshesOf([roomGltf.scene]) };
+const SHELLS = houseMeshes;
+
+// out of the current room: the house appears around it while the camera pulls back
+async function houseOut(dur = 2.4) {
+  const others = Object.keys(ROOM_MESHES).filter((k) => k !== R.key);
+  setRoomLight(roomGltf.scene, ROOMS.archive.unlocked ? 1 : 0.2);
+  const fadeIn = [...others.flatMap((k) => ROOM_MESHES[k]), ...SHELLS];
+  setOpacity(fadeIn, 0); setLayers({ lobby: true, archive: true, house: true });
+  fadeMeshes(fadeIn.filter((m) => m.material !== HM.glass), 1, 1.3); gsap.to(HM.glass, { opacity: 0.25, duration: 1.3 });
+  await flyTo(houseView(), dur);
+}
+// into a room: the camera dives in, the rest of the house steps back, the visitor appears where they left the room
+async function diveInto(key, dur = 2.3) {
+  enterRoom(key); R.unlocked = true;
+  const others = [...Object.keys(ROOM_MESHES).filter((k) => k !== key).flatMap((k) => ROOM_MESHES[k]), ...SHELLS];
+  const dive = flyTo(R.view, dur);
+  fadeMeshes(others, 0, 0.9).then(() => setLayers({ [key]: true }));
+  await dive;
+  placeChar(player, ...(R.lastPos || R.start)); player.root.visible = true;
+  await fadeMeshes(charMeshes(), 1, 0.5);
+  mode = 'room'; glowOn = true; updateRing(); $('housebtn').disabled = false;
+  if (!R.introPlayed) { R.introPlayed = true; await narrate(R.intro); }
+  else if (roomDone(R) && R.doorOpen) hint(T.UI_DOOR_OPEN);
+}
+
+// from the lobby door to the archive, without a cut: out to the house, along the path, into the next room
+async function goToArchive() {
+  mode = 'busy'; updateRing(); keys.clear(); hint(null); actions([]); glowOn = false; $('housebtn').disabled = true;
+  await walkTo(new V3(LX + 7.2, 0, -5.45)); await turnTo(Math.PI);
+  playAnim(player, 'walk', 0.2); gsap.to(player.root.position, { z: -6.2, duration: 1.1, ease: 'none' });
+  await fadeMeshes(charMeshes(), 0, 1.0); playAnim(player, 'idle', 0.2);
+  ROOMS.lobby.lastPos = [LX + 7.2, -5.2, 0];
+  const first = !ROOMS.archive.unlocked;
+  await houseOut(2.6);
+  const ui = showHouseUI(houseStates('archive'));
+  if (first) { // the first time: the path runs to the archive and its light switches on
+    await sleep(500);
+    await drawPath(ui.svg, 0, 1, 1.3);
+    const lk = { k: 0.2 }; gsap.to(lk, { k: 1, duration: 1.0, ease: 'power2.out', onUpdate: () => setRoomLight(roomGltf.scene, lk.k) });
+    ROOMS.archive.unlocked = true; ui.labels[1].className = 'hlabel now';
+    await sleep(1100);
+  } else await sleep(900);
+  await hideHouseUI();
+  ROOMS.archive.lastPos = null; // through the door: arrive at the room's start
+  await diveInto('archive', 2.4);
+}
+
+// the house overview: open it from any room, go back to every room that is already open
+async function openHouse() {
+  if (mode !== 'room' || !player) return;
+  mode = 'busy'; updateRing(); keys.clear(); walk.path = []; walk.onArrive = null; hint(null); actions([]); glowOn = false; stopNarration(); $('housebtn').disabled = true;
+  playAnim(player, 'idle', 0.2); R.lastPos = [player.root.position.x, player.root.position.z, player.yaw];
+  await fadeMeshes(charMeshes(), 0, 0.45);
+  await houseOut(2.2);
+  mode = 'house';
+  showHouseUI(houseStates(null), async (i, st) => {
+    if (mode !== 'house') return;
+    if (st === 'locked') { toast(T.UI_ROOM_LOCKED); return; }
+    mode = 'busy'; actions([]); hint(null); await hideHouseUI(); await diveInto(SLOT_ROOM[i]);
+  });
+  hint(T.UI_HOUSE, T.UI_HOUSE_HINT);
+  actions([{ label: T.UI_BACK, onClick: async () => { if (mode !== 'house') return; mode = 'busy'; actions([]); hint(null); await hideHouseUI(); await diveInto(R.key); } }]);
+}
+$('housebtn').onclick = () => openHouse();
+$('housebtn').title = T.UI_HOUSE;
+
+const welcomeTex = canvasTex(2048, 1152, () => {});
+const WELCOME = { k: 0 }; // 0..1 panel fades in, then one goal after the other
+function drawWelcome() {
+  const g = welcomeTex.image.getContext('2d'), w = 2048, h = 1152, k = WELCOME.k;
+  const [lead, list = ''] = T.M0_SCREEN_T2.split(': '), items = list.split(' · ');
+  g.globalAlpha = 1; g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, w, 16);
+  g.globalAlpha = Math.min(1, k); g.fillStyle = '#1d1d1b'; g.font = '700 104px Nexa'; g.fillText(T.M0_SCREEN_T1, 170, 250);
+  g.fillStyle = '#5f5f5e'; g.font = '300 46px Nexa'; g.fillText(lead + ':', 170, 380);
+  items.forEach((t, i) => {
+    const a = Math.max(0, Math.min(1, k - 1 - i * 0.9)), y = 470 + i * 112;
+    g.globalAlpha = Math.min(1, k) * 0.9; g.fillStyle = '#eadfd8'; g.fillRect(170, y - 18, w - 340, 2);
+    g.globalAlpha = a; g.fillStyle = PINK; g.beginPath(); g.arc(196, y + 42, 16, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1d1d1b'; g.font = '300 54px Nexa'; g.fillText(t, 250 + (1 - a) * 30, y + 60);
+  });
+  g.globalAlpha = 1; welcomeTex.needsUpdate = true;
+}
+
+// ======================================================================
+// Lobby object 1: the screen – brand film, then welcome and learning goals on the screen
+// ======================================================================
+async function screenEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  const display = NL.SCR_display.material;
+  const back = () => { stopNarration(); gsap.killTweensOf(WELCOME); display.map = posterTex; display.needsUpdate = true; done.add('screen'); leaveObject('screen'); };
+  function welcome() { // welcome and goals drawn onto the 3D screen, so things standing in front of it stay in front
+    display.map = welcomeTex; display.needsUpdate = true;
+    gsap.killTweensOf(WELCOME); WELCOME.k = 0; drawWelcome();
+    gsap.to(WELCOME, { k: 4, duration: 1.9, ease: 'none', onUpdate: drawWelcome });
+  }
+  function film() { // the film plays on the 3D screen itself (video texture), so it sits exactly in the frame from every angle
+    return new Promise((res) => {
+      const v = document.createElement('video'); v.src = 'video/satino_brand_video.mp4'; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+      const vt = new THREE.VideoTexture(v); vt.colorSpace = THREE.SRGBColorSpace; vt.flipY = false;
+      v.addEventListener('playing', () => { display.map = vt; display.needsUpdate = true; }, { once: true });
+      let over = false; const end = () => { if (over) return; over = true; clearTimeout(guard); v.pause(); display.map = posterTex; display.needsUpdate = true; vt.dispose(); v.removeAttribute('src'); v.load(); res(); };
+      const guard = setTimeout(() => { if (v.paused || v.readyState < 2) end(); }, 5000); // if the film cannot play, carry on
+      v.onended = end; v.onerror = end;
+      v.play().catch(end);
+      actions([{ label: T.UI_SKIP_VIDEO, ghost: true, onClick: () => { v.pause(); end(); } }]);
+    });
+  }
+  if (review) { // revisit: welcome and goals, the film can be watched again
+    const btns = () => actions([{ label: T.UI_WATCH_AGAIN, ghost: true, onClick: async () => { await film(); welcome(); btns(); } }, { label: T.UI_BACK, onClick: back }]);
+    welcome(); hint(T.M0_SCREEN_T1); btns();
+    return;
+  }
+  await film();
+  actions([]); welcome(); hint(T.M0_SCREEN_T1);
+  await narrate('M0_SCREEN_02');
+  actions([{ label: T.UI_BACK, onClick: back }]);
+}
+
+// ======================================================================
+// Lobby object 2: the information board – the house and the rules
+// ======================================================================
+async function boardEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  hint(T.M0_PLAN_TITLE, T.M0_PLAN_T_TOTAL);
+  const card = el('div', 'rulescard'); card.append(el('h3', null, T.M0_PLAN_RULES_H));
+  const ul = el('ul'); for (const t of T.M0_PLAN_RULES.split(' · ')) ul.append(el('li', null, t)); card.append(ul);
+  const showCard = () => { closeUI.append(card); gsap.fromTo(card, { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power2.out', clearProps: 'opacity,transform' }); gsap.fromTo(ul.children, { opacity: 0 }, { opacity: 1, stagger: 0.25, delay: 0.3, duration: 0.4, clearProps: 'opacity' }); };
+  const back = () => { stopNarration(); note(null); drawBoard(-1); done.add('board'); leaveObject('board'); };
+  if (review) { drawBoard(7); showCard(); actions([{ label: T.UI_BACK, onClick: back }]); return; }
+  // the rooms light up one after the other while the narrator walks through the house
+  const p = narrate('M0_PLAN_01'), a = cur && cur.a; let lit = -1;
+  const iv = setInterval(() => { const t = a ? a.currentTime : 0, k = Math.min(7, Math.floor((t - 2.2) / 0.55)); if (k > lit) { lit = k; drawBoard(lit); } }, 60);
+  await p; clearInterval(iv); drawBoard(7);
+  showCard();
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: final test rules (12 questions, 80 %, 2 attempts) and the total duration.');
+  await narrate('M0_PLAN_02');
+  actions([{ label: T.M0_PLAN_BTN, onClick: back }]);
+}
+
+// ======================================================================
+// Lobby object 3: the postcard – what do you want to take away? Into the mailbox, then the door opens
+// ======================================================================
+const CARD = { sel: [], sent: false };
+async function postcardsEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  const pc = el('div', 'postcard');
+  const front = el('div', 'pc-front'); const logo = document.createElement('img'); logo.src = 'models/satino_logo_medium_pink.svg'; front.append(logo);
+  const backSide = el('div', 'pc-back'); backSide.append(el('div', 'stamp'), el('h3', null, T.M0_CARD_Q), el('p', 'pc-hint', T.M0_CARD_HINT));
+  const opts = el('div', 'pc-opts'); backSide.append(opts); pc.append(front, backSide); closeUI.append(pc);
+  gsap.fromTo(pc, { opacity: 0, y: 40, rotation: -4 }, { opacity: 1, y: 0, rotation: -1.5, duration: 0.6, ease: 'power2.out' });
+  const ids = ['M0_CARD_O1', 'M0_CARD_O2', 'M0_CARD_O3', 'M0_CARD_O4'], btn = {};
+  let locked = true;
+  for (const id of ids) {
+    const b = el('button', 'pc-opt'); b.innerHTML = `<span class="box">${CHECK_SM}</span><span></span>`; b.lastChild.textContent = T[id]; btn[id] = b; opts.append(b);
+    b.onclick = () => {
+      if (locked) return; const i = CARD.sel.indexOf(id);
+      if (i >= 0) CARD.sel.splice(i, 1); else if (CARD.sel.length < 2) CARD.sel.push(id); else return;
+      for (const k of ids) btn[k].classList.toggle('on', CARD.sel.includes(k));
+      actions([{ label: T.M0_CARD_BTN, disabled: !CARD.sel.length, onClick: post }]);
+    };
+  }
+  const back = () => { stopNarration(); leaveObject('postcards'); };
+  if (review) { for (const k of ids) { btn[k].classList.toggle('on', CARD.sel.includes(k)); btn[k].disabled = true; } hint(T.M0_CARD_Q); actions([{ label: T.UI_BACK, onClick: back }]); return; }
+  hint(T.M0_CARD_Q, T.M0_CARD_HINT); actions([{ label: T.M0_CARD_BTN, disabled: true }]);
+  await narrate('M0_CARD_01'); locked = false;
+  async function post() {
+    locked = true; actions([]); hint(null);
+    const slot = toStage(boxOf(NL.MBX_slot).getCenter(new V3())), r = pc.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    const cx = (r.left + r.width / 2 - sr.left) / SCALE, cy = (r.top + r.height / 2 - sr.top) / SCALE;
+    const flap = NL.MBX_flap; gsap.to(flap.rotation, { x: -0.9, duration: 0.35, ease: 'power2.out' });
+    await new Promise((res) => gsap.to(pc, { x: slot[0] - cx, y: slot[1] - cy, scale: 0.04, rotation: 10, duration: 1.0, ease: 'power2.in', onComplete: res }));
+    pc.remove(); gsap.to(flap.rotation, { x: 0, duration: 0.5, ease: 'bounce.out' });
+    CARD.sent = true;
+    // the door to the archive opens while the narrator thanks
+    gsap.to(NL.DOR_leaf.rotation, { y: -1.35, duration: 1.8, delay: 0.6, ease: 'power2.inOut' }); R.doorOpen = true;
+    await narrate('M0_CARD_02');
+    done.add('postcards'); leaveObject('postcards');
+  }
+}
+
+enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
+
+// ======================================================================
+// Start, character choice
+// ======================================================================
+$('start_title').textContent = T.START_TITLE; $('start_claim').textContent = T.START_CLAIM; $('startbtn').textContent = T.START_BTN;
+$('choose').querySelector('h2').textContent = T.CHAR_TITLE;
+$('walkhint').textContent = T.CHAR_HINT;
+$('loading').classList.add('hidden'); $('start').classList.remove('hidden');
+$('startbtn').onclick = async () => {
+  gsap.to('#start', { opacity: 0, duration: 0.5, onComplete: () => $('start').classList.add('hidden') });
+  openStage(); $('choose').classList.remove('hidden'); $('hud').classList.remove('hidden');
+  await narrate('START_01');
+};
+async function choose(k) {
+  if (mode !== 'choose') return;
+  mode = 'busy'; stopNarration(); STAGE.chosen = k; STAGE.hover = null; renderer.domElement.style.cursor = 'default';
+  $('choose').classList.add('hidden');
+  const c = CH[k], pod = STAGE.pods[k];
+  // the chosen one turns to the learner and the camera moves towards them; then the room fades in
+  const p = { y: c.root.rotation.y };
+  gsap.to(p, { y: 0, duration: 0.6, ease: 'power2.inOut', onUpdate: () => { c.root.rotation.y = p.y; } });
+  const cv = { t: 0 }, from = STAGE.cam.position.clone(), to = new V3(pod.position.x * 0.6, 1.25, 4.4), tf = STAGE.look.clone(), tt = new V3(pod.position.x, 1.0, 0);
+  await new Promise((res) => gsap.to(cv, { t: 1, duration: 1.3, ease: 'power2.inOut', onUpdate: () => { STAGE.cam.position.lerpVectors(from, to, cv.t); STAGE.cam.lookAt(new V3().lerpVectors(tf, tt, cv.t)); }, onComplete: res }));
+  await fadeVeil(1, 0.35);
+  // into the lobby: the chosen character joins the room scene, the other one stays behind
+  enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
+  player = c; scene.add(c.root); c.root.scale.setScalar(1); placeChar(c, ...R.start); CH[k === 'woman' ? 'man' : 'woman'].root.visible = false; stageMode = false; mode = 'room'; glowOn = true; updateRing();
+  $('walkhint').classList.remove('hidden');
+  await fadeVeil(0, 0.6);
+  await narrate('CHAR_02');
+  R.introPlayed = true;
+  if (mode === 'room') await narrate(R.intro);
+}
+
+// ======================================================================
+// Character choice: a small stage, both characters side by side on podiums (like a game)
+// ======================================================================
+let stageMode = false;
+const STAGE = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(24, 1920 / 1080, 0.1, 50), look: new V3(0, 0.9, 0), pods: {}, glow: {}, spots: {}, hover: null, chosen: null, focus: { woman: 0, man: 0 } };
+{
+  const S = STAGE.scene;
+  S.background = canvasTex(1920, 1080, (g, w, h) => { // warm white with a soft magenta light behind the stage
+    g.fillStyle = '#f6f1ee'; g.fillRect(0, 0, w, h);
+    const r = g.createRadialGradient(w / 2, h * 0.52, 40, w / 2, h * 0.52, w * 0.55); r.addColorStop(0, 'rgba(242,73,150,0.30)'); r.addColorStop(0.45, 'rgba(255,180,215,0.18)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(225,0,125,0.10)'; g.lineWidth = 60; g.beginPath(); g.arc(w / 2, h * 1.25, h * 0.95, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+    g.strokeStyle = 'rgba(225,0,125,0.06)'; g.lineWidth = 34; g.beginPath(); g.arc(w / 2, h * 1.25, h * 0.8, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+  }, true);
+  S.environment = null;
+  S.add(new THREE.HemisphereLight('#fff4ec', '#d9cfc8', 1.1));
+  const keyL = new THREE.DirectionalLight('#fff0e2', 1.2); keyL.position.set(2, 5, 4); S.add(keyL);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(512, 512, (g) => { const r = g.createRadialGradient(256, 256, 0, 256, 256, 256); r.addColorStop(0, 'rgba(236,228,222,1)'); r.addColorStop(0.6, 'rgba(240,233,228,0.6)'); r.addColorStop(1, 'rgba(246,241,238,0)'); g.fillStyle = r; g.fillRect(0, 0, 512, 512); }) }));
+  floor.rotation.x = -Math.PI / 2; S.add(floor);
+  const glowTex = canvasTex(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 30, 128, 128, 128); r.addColorStop(0, 'rgba(225,0,125,0.0)'); r.addColorStop(0.62, 'rgba(225,0,125,0.55)'); r.addColorStop(0.8, 'rgba(255,92,173,0.35)'); r.addColorStop(1, 'rgba(225,0,125,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
+  for (const [k, x] of [['woman', -0.82], ['man', 0.82]]) {
+    const pod = new THREE.Group(); pod.position.set(x, 0, 0); S.add(pod); STAGE.pods[k] = pod;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.16, 72), new THREE.MeshStandardMaterial({ color: '#f7f3ef', roughness: 0.55, envMap: env, envMapIntensity: 0.5 }));
+    body.position.y = 0.08; body.receiveShadow = true; pod.add(body);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.008, 12, 96), new THREE.MeshBasicMaterial({ color: PINK, toneMapped: false, transparent: true, opacity: 0.25 }));
+    rim.rotation.x = Math.PI / 2; rim.position.y = 0.162; pod.add(rim);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 }));
+    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.17; pod.add(glow);
+    STAGE.glow[k] = { rim, glow };
+    const sp = new THREE.SpotLight('#fff1e4', 6, 8, THREE.MathUtils.degToRad(20), 0.55, 1.2); sp.position.set(x * 1.15, 4.2, 1.6); sp.target.position.set(x, 0.9, 0);
+    sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -0.0004; sp.shadow.radius = 5; S.add(sp, sp.target); STAGE.spots[k] = sp;
+  }
+  STAGE.cam.position.set(0, 1.2, 6.3); STAGE.cam.lookAt(STAGE.look);
+}
+function openStage() {
+  for (const [k, yaw] of [['woman', 0.22], ['man', -0.22]]) { const c = CH[k]; STAGE.scene.add(c.root); c.root.position.set(STAGE.pods[k].position.x, 0.16, 0); c.root.rotation.y = yaw; c.yaw = yaw; c.root.visible = true; }
+  stageMode = true; mode = 'choose';
+}
+function stagePick() {
+  for (const k of ['woman', 'man']) if (ray.intersectObject(CH[k].hit).length || ray.intersectObject(STAGE.pods[k], true).length) return k;
+  return null;
+}
+addEventListener('keydown', (e) => { // keyboard: left / right to focus, Enter to choose
+  if (mode !== 'choose') return;
+  if (e.code === 'ArrowLeft') STAGE.hover = 'woman'; else if (e.code === 'ArrowRight') STAGE.hover = 'man'; else if ((e.code === 'Enter' || e.code === 'Space') && STAGE.hover) choose(STAGE.hover);
+});
+function updateStage(dt) {
+  const t = performance.now() / 1000;
+  for (const k of ['woman', 'man']) {
+    const target = STAGE.chosen ? (STAGE.chosen === k ? 1.4 : -0.6) : (STAGE.hover === k ? 1 : STAGE.hover ? -0.35 : 0);
+    STAGE.focus[k] += (target - STAGE.focus[k]) * (1 - Math.exp(-7 * dt));
+    const f = STAGE.focus[k], pulse = 0.5 + 0.5 * Math.sin(t * 3);
+    STAGE.spots[k].intensity = 6 * (1 + 0.45 * f);
+    STAGE.glow[k].glow.material.opacity = Math.max(0, f) * (0.55 + 0.3 * pulse);
+    STAGE.glow[k].rim.material.opacity = 0.25 + 0.6 * Math.max(0, f);
+    const sc = 1 + 0.025 * Math.max(0, Math.min(1, f)); CH[k].root.scale.setScalar(sc);
+    if (!STAGE.chosen) { const want = (k === 'woman' ? 0.22 : -0.22) * (1 - Math.max(0, Math.min(1, f))); CH[k].root.rotation.y += (want - CH[k].root.rotation.y) * (1 - Math.exp(-6 * dt)); }
+  }
+}
+const veil = document.createElement('div'); veil.style.cssText = 'position:absolute;inset:0;background:#f1eeea;opacity:0;pointer-events:none'; stage.insertBefore(veil, $('hud'));
+function fadeVeil(o, d) { return new Promise((res) => gsap.to(veil, { opacity: o, duration: d, ease: 'power1.inOut', onComplete: res })); }
+
+// ======================================================================
+// Loop
+// ======================================================================
+const clock = new THREE.Clock();
+let tGlow = 0, glowLevel = 0, inviteOn = false, inviteLevel = 0;
+const inviteSet = new Set(); signPivots.forEach((pv) => pv.traverse((o) => { if (o.isMesh && !o.name.includes('rivet')) inviteSet.add(o); })); // clickable signs in the close-up
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  updateLocomotion(dt);
+  for (const k in CH) if (CH[k].root.visible) CH[k].mixer.update(dt);
+  if (stageMode) updateStage(dt);
+  tGlow += dt;
+  const pulse = Math.pow(0.5 + 0.5 * Math.sin(tGlow * 4.2), 1.6), nk = nextObj(); // clear heartbeat, about 1.5 s
+  // the highlight fades in and out smoothly when the object becomes (in)active
+  const want = glowOn && nk && mode === 'room' ? 1 : 0; glowLevel += (want - glowLevel) * (1 - Math.exp(-5 * dt));
+  inviteLevel += ((inviteOn ? 1 : 0) - inviteLevel) * (1 - Math.exp(-5 * dt));
+  for (const g of glowable) {
+    let amt = g.k === nk ? glowLevel * (0.1 + 0.9 * pulse) : 0;
+    if (inviteLevel > 0.005 && inviteSet.has(g.o)) amt = Math.max(amt, inviteLevel * (0.15 + 0.85 * pulse));
+    if (g.std) { g.o.material.emissive?.set(PINK).multiplyScalar((g.k === 'book' ? 0.5 : 0.22) * amt); }
+    else if (g.base) g.o.material.color.copy(g.base).lerp(PINK_C, 0.18 * amt).multiplyScalar(1 + 0.3 * amt);
+  }
+  for (const k of ORDER) { const on = k === nk && glowLevel > 0.01; if (halos[k].on !== on) { halos[k].on = on; for (const h of halos[k].shells) h.visible = on; } }
+  if (nk) HALO_LAYERS.forEach(([, a], i) => { haloMats[nk][i].uniforms.uAlpha.value = a * glowLevel * (0.15 + 0.85 * pulse); });
+  updateNeon(dt, tGlow);
+  if (stageMode) renderer.render(STAGE.scene, STAGE.cam); else renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) clock.getDelta(); });
+
