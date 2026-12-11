@@ -8,6 +8,9 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const gsap = window.gsap;
 const SHOW_REVIEW_NOTES = true;
+// REVIEW MODE for the department: every room and every station is open from the start, in any order,
+// and a station always starts from the beginning. Set to false before the course goes to learners.
+const REVIEW_MODE = true;
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 const T = await (await fetch('texts.json')).json();
@@ -574,10 +577,12 @@ const VIEW_ROOM = fitRoomView(0);
 const view = { target: VIEW_ROOM.target.clone(), dir: VIEW_ROOM.dir.clone(), up: UP.clone(), dist: 24, fov: VIEW_ROOM.fov };
 function applyView() { camera.position.copy(view.target).addScaledVector(view.dir, view.dist); camera.up.copy(view.up); camera.lookAt(view.target); camera.fov = view.fov; camera.updateProjectionMatrix(); }
 applyView();
+let flyTween = null;
 function flyTo(to, dur = 1.5) {
   const from = { target: view.target.clone(), dir: view.dir.clone(), up: view.up.clone(), fov: view.fov, dist: view.dist };
   const p = { t: 0 };
-  return new Promise((res) => gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => {
+  flyTween?.kill(); // a new flight replaces the running one (e.g. "Back to the room" during a camera move)
+  return new Promise((res) => { flyTween = gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => {
     const e = p.t, et = 1 - (1 - e) * (1 - e);
     view.target.lerpVectors(from.target, to.target, et);
     view.dir.lerpVectors(from.dir, to.dir, e).normalize();
@@ -585,7 +590,7 @@ function flyTo(to, dur = 1.5) {
     view.fov = Math.exp(THREE.MathUtils.lerp(Math.log(from.fov), Math.log(to.fov), e));
     view.dist = Math.exp(THREE.MathUtils.lerp(Math.log(from.dist), Math.log(to.dist || 24), e));
     applyView();
-  }, onComplete: res }));
+  }, onComplete: res }); });
 }
 function bookView() {
   named.BOOK_anchor.updateWorldMatrix(true, false);
@@ -617,10 +622,33 @@ const typewriterView = () => { const f = paperFrame(); return { target: f.c.clon
 // ======================================================================
 let subsOn = false, lastNarr = null, cur = null;
 const AUDIO_CACHE = {};
+// review: "Back to the room" ends a station at once; calls from the abandoned station are ignored for a moment
+let station = null, staleUntil = 0, curFilm = null;
+const stale = () => performance.now() < staleUntil;
+let muted = false; try { muted = localStorage.getItem('satino_muted') === '1'; } catch (e) {}
+const mutedLines = []; let mutedTimer = null; // muted: the narration is shown as subtitles for a reading time, nothing waits for it
+function showMutedSubs(text) {
+  if (!text) return; const now = performance.now();
+  mutedLines.push({ text, until: now + Math.max(4500, text.length * 65) });
+  renderMutedSubs();
+}
+function renderMutedSubs() {
+  clearTimeout(mutedTimer); const now = performance.now();
+  while (mutedLines.length && mutedLines[0].until <= now) mutedLines.shift();
+  while (mutedLines.length > 2) mutedLines.shift();
+  const s = $('subs');
+  if (!mutedLines.length) { s.classList.add('hidden'); return; }
+  s.innerHTML = ''; mutedLines.forEach((l, i) => { if (i) s.append(document.createElement('br')); s.append(document.createTextNode(l.text)); });
+  s.classList.remove('hidden');
+  mutedTimer = setTimeout(renderMutedSubs, mutedLines[0].until - now + 20);
+}
+function clearMutedSubs() { mutedLines.length = 0; clearTimeout(mutedTimer); $('subs').classList.add('hidden'); }
 function narrate(id) {
+  if (stale()) return new Promise(() => {}); // the station was left: its chain stops here
   return new Promise((res) => {
     stopNarration();
     lastNarr = id;
+    if (muted) { showMutedSubs(T[id]); res(); return; }
     const a = AUDIO_CACHE[id] || (AUDIO_CACHE[id] = new Audio(`audio/${id}.mp3`));
     a.currentTime = 0;
     const done = () => { if (cur && cur.id === id) { clearTimeout(cur.timer); cur = null; setSpeaking(false); res(); } };
@@ -633,21 +661,32 @@ function narrate(id) {
   });
 }
 function stopNarration() { if (cur) { cur.a.pause(); clearTimeout(cur.timer); const r = cur.res; cur = null; setSpeaking(false); r(); } }
-function setSpeaking(on) { $('hint').querySelector('.bars')?.classList.toggle('hidden', !on); if (!on) $('subs').classList.add('hidden'); }
+function setSpeaking(on) { $('hint').querySelector('.bars')?.classList.toggle('hidden', !on); if (!on && !mutedLines.length) $('subs').classList.add('hidden'); }
 function showSubs(text) { $('subs').textContent = text || ''; $('subs').classList.toggle('hidden', !subsOn || !text); }
 $('subsbtn').onclick = () => { subsOn = !subsOn; $('subsbtn').classList.toggle('on', subsOn); $('subsbtn').title = subsOn ? T.UI_SUBS_OFF : T.UI_SUBS_ON; if (cur) showSubs(T[cur.id]); };
 $('subsbtn').title = T.UI_SUBS_ON;
+function setMuted(on) {
+  muted = on; try { localStorage.setItem('satino_muted', on ? '1' : '0'); } catch (e) {}
+  const b = $('mutebtn'); b.classList.toggle('on', on); b.title = on ? T.UI_MUTE_OFF : T.UI_MUTE_ON; b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.querySelector('.snd-on').classList.toggle('hidden', on); b.querySelector('.snd-off').classList.toggle('hidden', !on);
+  if (on && cur) { const id = cur.id; stopNarration(); showMutedSubs(T[id]); } // the running sentence stops, its text stays readable
+  if (!on) clearMutedSubs();
+}
+$('mutebtn').onclick = () => setMuted(!muted);
+setMuted(muted);
 $('replaybtn').title = T.UI_REPLAY;
 $('replaybtn').onclick = () => { if (lastNarr && !cur) { const h = replayHook; narrate(lastNarr).then(() => h && h()); } };
 let replayHook = null;
 const LOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 function hint(text, sub = '') {
+  if (text && stale()) return;
   const h = $('hint');
   if (!text) { h.classList.add('hidden'); return; }
   h.innerHTML = `<span class="bars${cur ? '' : ' hidden'}"><i></i><i></i><i></i></span><span>${text}</span>${sub ? `<span class="sub">${sub}</span>` : ''}`;
   h.classList.remove('hidden');
 }
 function actions(list) { // [{label, onClick, disabled, ghost}]
+  if (list.length && stale()) return;
   const a = $('actions'); a.innerHTML = '';
   for (const b of list) {
     const el = document.createElement('button'); el.className = 'btn' + (b.ghost ? ' ghost' : ''); el.disabled = !!b.disabled;
@@ -657,7 +696,7 @@ function actions(list) { // [{label, onClick, disabled, ghost}]
 }
 let toastTween = null;
 function toast(text) { const t = $('toast'); t.textContent = text; toastTween?.kill(); gsap.set(t, { opacity: 0, y: 10 }); toastTween = gsap.timeline().to(t, { opacity: 1, y: 0, duration: 0.3 }).to(t, { opacity: 0, duration: 0.4, delay: 2.4 }); }
-function note(text) { const n = $('note'); if (!SHOW_REVIEW_NOTES || !text) { n.classList.add('hidden'); return; } n.textContent = text; n.classList.remove('hidden'); }
+function note(text) { if (text && stale()) return; const n = $('note'); if (!SHOW_REVIEW_NOTES || !text) { n.classList.add('hidden'); return; } n.textContent = text; n.classList.remove('hidden'); }
 
 // ======================================================================
 // Room objects, progress, highlight ring
@@ -782,7 +821,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (mode !== 'room') return;
   const o = hitObject();
   if (o) return clickObject(o.k);
-  if (ray.intersectObjects(doorTargets()).length) { if (!R.doorOpen) toast(T.UI_DOOR_LOCKED); else R.exit(); return; }
+  if (ray.intersectObjects(doorTargets()).length) {
+    if (REVIEW_MODE && R.key === 'archive' && !R.endSeen) { R.endSeen = true; moduleEnd(); return; } // review: the door first plays the closing of the room
+    if (!R.doorOpen) toast(T.UI_DOOR_LOCKED); else R.exit(); return;
+  }
   const p = ray.ray.intersectPlane(floorPlane, new V3());
   if (p && p.x > R.x && p.x < R.x + 8 && p.z < 0 && p.z > -6) { keys.clear(); walkTo(p); }
 });
@@ -796,8 +838,10 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 let closeClick = null, closeHover = null;
 
 async function clickObject(k) {
-  const review = done.has(k); // finished objects can be opened again to look things up
-  if (!review && k !== nextObj()) { toast(T.UI_LOCKED); return; }
+  const review = REVIEW_MODE ? false : done.has(k); // finished objects can be opened again to look things up
+  if (!REVIEW_MODE && !review && k !== nextObj()) { toast(T.UI_LOCKED); return; }
+  if (REVIEW_MODE) resetStation(k); // review: every station starts from the beginning
+  station = k; staleUntil = 0;
   const o = OBJ[k];
   mode = 'busy'; updateRing(); keys.clear();
   await walkTo(o.spot); await turnTo(o.yaw);
@@ -809,13 +853,14 @@ async function clickObject(k) {
   await (review ? o.review(fly) : o.enter(fly));
 }
 async function leaveObject(k, prep) {
+  station = null; updateBackBtn();
   actions([]); hint(null); note(null); mode = 'busy'; closeClick = null; closeHover = null;
   if (closeUI.children.length) gsap.to(closeUI.children, { opacity: 0, duration: 0.3 });
   if (OBJ[k].hide) fadeMeshes(OBJ[k].hide(), 1, 0.6);
   await Promise.all([flyTo(R.view, 1.4), prep ? prep() : null]);
   clearCloseUI();
   mode = 'room'; updateRing(); updateProgress();
-  if (!nextObj() && !R.endStarted) { R.endStarted = true; R.allDone(); }
+  if (!REVIEW_MODE && !nextObj() && !R.endStarted) { R.endStarted = true; R.allDone(); }
 }
 
 // ======================================================================
@@ -1008,6 +1053,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 function toStage(p) { camera.updateMatrixWorld(); const v = p.clone().project(camera); return [(v.x + 1) / 2 * 1920, (1 - v.y) / 2 * 1080]; }
 let fbTimer = null;
 function feedback(title, lines = [], kind = '') { // short feedback card above the buttons
+  if (title && stale()) return;
   closeUI.querySelector('.fbcard')?.remove(); clearTimeout(fbTimer);
   if (!title) return;
   const side = closeUI.dataset.fb === 'side';
@@ -1274,7 +1320,9 @@ async function moduleEnd() {
   mode = 'busy'; hint(null); keys.clear();
   const card = el('div'); card.id = 'endcard';
   const [title, rest] = T.M1_END_T2.split(': ');
-  const you = el('div', 'you'); you.append(el('h3', null, T.M1_END_T1)); const ul1 = el('ul'); for (const id of BK.sel) ul1.append(el('li', null, T[id])); you.append(ul1);
+  const you = el('div', 'you'); you.append(el('h3', null, T.M1_END_T1)); const ul1 = el('ul'); for (const id of BK.sel) ul1.append(el('li', null, T[id]));
+  if (REVIEW_MODE && !BK.sel.length) { const li = el('li', null, '(Review: no answer chosen in the book yet)'); li.style.opacity = '0.55'; ul1.append(li); }
+  you.append(ul1);
   const sat = el('div'); sat.append(el('h3', null, title)); const ul2 = el('ul'); for (const t of rest.split(' · ')) ul2.append(el('li', null, t.charAt(0).toUpperCase() + t.slice(1))); sat.append(ul2);
   card.append(you, sat); closeUI.append(card);
   gsap.fromTo(card, { opacity: 0, scale: 0.96, xPercent: -50, yPercent: -50 }, { opacity: 1, scale: 1, xPercent: -50, yPercent: -50, duration: 0.5, ease: 'power2.out' });
@@ -1519,6 +1567,7 @@ async function diveInto(key, dur = 2.3) {
   placeChar(player, ...(R.lastPos || R.start)); player.root.visible = true;
   await fadeMeshes(charMeshes(), 1, 0.5);
   mode = 'room'; glowOn = true; updateRing(); $('housebtn').disabled = false;
+  R.endSeen = false;
   if (!R.introPlayed) { R.introPlayed = true; await narrate(R.intro); }
   else if (roomDone(R) && R.doorOpen) hint(T.UI_DOOR_OPEN);
 }
@@ -1589,6 +1638,7 @@ async function screenEnter(fly, review = false) {
   const display = NL.SCR_display.material;
   const back = () => { stopNarration(); gsap.killTweensOf(WELCOME); display.map = posterTex; display.needsUpdate = true; done.add('screen'); leaveObject('screen'); };
   function welcome() { // welcome and goals drawn onto the 3D screen, so things standing in front of it stay in front
+    if (stale() || station !== 'screen') return;
     display.map = welcomeTex; display.needsUpdate = true;
     gsap.killTweensOf(WELCOME); WELCOME.k = 0; drawWelcome();
     gsap.to(WELCOME, { k: 4, duration: 1.9, ease: 'none', onUpdate: drawWelcome });
@@ -1598,9 +1648,9 @@ async function screenEnter(fly, review = false) {
       const v = document.createElement('video'); v.src = 'video/satino_brand_video.mp4'; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
       const vt = new THREE.VideoTexture(v); vt.colorSpace = THREE.SRGBColorSpace; vt.flipY = false;
       v.addEventListener('playing', () => { display.map = vt; display.needsUpdate = true; }, { once: true });
-      let over = false; const end = () => { if (over) return; over = true; clearTimeout(guard); v.pause(); display.map = posterTex; display.needsUpdate = true; vt.dispose(); v.removeAttribute('src'); v.load(); res(); };
+      let over = false; const end = () => { if (over) return; over = true; curFilm = null; clearTimeout(guard); v.pause(); display.map = posterTex; display.needsUpdate = true; vt.dispose(); v.removeAttribute('src'); v.load(); res(); };
       const guard = setTimeout(() => { if (v.paused || v.readyState < 2) end(); }, 5000); // if the film cannot play, carry on
-      v.onended = end; v.onerror = end;
+      v.onended = end; v.onerror = end; curFilm = end;
       v.play().catch(end);
       actions([{ label: T.UI_SKIP_VIDEO, ghost: true, onClick: () => { v.pause(); end(); } }]);
     });
@@ -1679,6 +1729,39 @@ async function postcardsEnter(fly, review = false) {
 }
 
 enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
+
+// ======================================================================
+// Review mode: all rooms open, both doors open, every station starts fresh
+// ======================================================================
+function updateBackBtn() { const b = $('roombtn'); if (b) b.classList.toggle('hidden', !(REVIEW_MODE && station && mode === 'close')); }
+function abortStation() { // review: leave the station at once, whatever it is doing
+  const k = station; if (!k || mode !== 'close') return;
+  staleUntil = performance.now() + 1e9; // block the rest of the abandoned station until the room is reached
+  stopNarration(); clearMutedSubs(); feedback(null); inviteOn = false; replayHook = null;
+  if (curFilm) curFilm();
+  let prep = null;
+  if (k === 'screen') { gsap.killTweensOf(WELCOME); NL.SCR_display.material.map = posterTex; NL.SCR_display.material.needsUpdate = true; }
+  if (k === 'board') drawBoard(-1);
+  if (k === 'postcards') { gsap.killTweensOf(NL.MBX_flap.rotation); NL.MBX_flap.rotation.x = 0; }
+  if (k === 'book') { gsap.killTweensOf(BK); prep = async () => { await sleep(300); await openBook(0); }; }
+  if (k === 'wall') { signPivots.forEach((pv) => { gsap.killTweensOf(pv.position); gsap.killTweensOf(pv.rotation); pv.position.z = -5.97; pv.rotation.z = 0; }); drawPlaque(1); }
+  if (k === 'typewriter') { named.TW_paper.material.map = paperTex; named.TW_paper.material.needsUpdate = true; }
+  leaveObject(k, prep).then(() => { staleUntil = performance.now() + 1500; }); // late calls of the old station still fall into this window
+}
+function resetStation(k) {
+  if (k === 'book') { BK.sel = []; BK.opened = new Set(); BK.ink = {}; BK.chapter = 0; BK.hover = null; }
+  if (k === 'wall') { WALL.sel = []; WALL.locked = true; WALL.signLocked = true; neonState.end = 0; drawPlaque(0); }
+  if (k === 'typewriter') { TWX.slots = [null, null, null, null, null]; TWX.tries = 0; TWX.sel = null; TWX.locked = true; TWX.solved = false; }
+  if (k === 'postcards') { CARD.sel = []; CARD.sent = false; }
+}
+if (REVIEW_MODE) {
+  for (const k in ROOMS) { ROOMS[k].unlocked = true; ROOMS[k].doorOpen = true; }
+  NL.DOR_leaf.rotation.y = -1.35; named.DOR_leaf.rotation.y = -1.35;
+  $('betaend').style.cursor = 'pointer';
+  const bb = document.createElement('button'); bb.id = 'roombtn'; bb.className = 'btn ghost hidden'; bb.textContent = T.UI_BACK; stage.insertBefore(bb, $('toast'));
+  bb.onclick = () => abortStation();
+  $('betaend').onclick = () => { $('betaend').classList.add('hidden'); if (R) R.endSeen = false; mode = 'room'; updateRing(); }; // review: back into the room
+}
 
 // ======================================================================
 // Start, character choice
@@ -1789,17 +1872,19 @@ function frame() {
   tGlow += dt;
   const pulse = Math.pow(0.5 + 0.5 * Math.sin(tGlow * 4.2), 1.6), nk = nextObj(); // clear heartbeat, about 1.5 s
   // the highlight fades in and out smoothly when the object becomes (in)active
-  const want = glowOn && nk && mode === 'room' ? 1 : 0; glowLevel += (want - glowLevel) * (1 - Math.exp(-5 * dt));
+  const glowKeys = REVIEW_MODE ? ORDER : (nk ? [nk] : []);
+  const want = glowOn && glowKeys.length && mode === 'room' ? 1 : 0; glowLevel += (want - glowLevel) * (1 - Math.exp(-5 * dt));
   inviteLevel += ((inviteOn ? 1 : 0) - inviteLevel) * (1 - Math.exp(-5 * dt));
   for (const g of glowable) {
-    let amt = g.k === nk ? glowLevel * (0.1 + 0.9 * pulse) : 0;
+    let amt = glowKeys.includes(g.k) ? glowLevel * (0.1 + 0.9 * pulse) : 0;
     if (inviteLevel > 0.005 && inviteSet.has(g.o)) amt = Math.max(amt, inviteLevel * (0.15 + 0.85 * pulse));
     if (g.std) { g.o.material.emissive?.set(PINK).multiplyScalar((g.k === 'book' ? 0.5 : 0.22) * amt); }
     else if (g.base) g.o.material.color.copy(g.base).lerp(PINK_C, 0.18 * amt).multiplyScalar(1 + 0.3 * amt);
   }
-  for (const k of ORDER) { const on = k === nk && glowLevel > 0.01; if (halos[k].on !== on) { halos[k].on = on; for (const h of halos[k].shells) h.visible = on; } }
-  if (nk) HALO_LAYERS.forEach(([, a], i) => { haloMats[nk][i].uniforms.uAlpha.value = a * glowLevel * (0.15 + 0.85 * pulse); });
+  for (const k of ORDER) { const on = glowKeys.includes(k) && glowLevel > 0.01; if (halos[k].on !== on) { halos[k].on = on; for (const h of halos[k].shells) h.visible = on; } }
+  for (const gk of glowKeys) HALO_LAYERS.forEach(([, a], i) => { haloMats[gk][i].uniforms.uAlpha.value = a * glowLevel * (0.15 + 0.85 * pulse); });
   updateNeon(dt, tGlow);
+  if (REVIEW_MODE) updateBackBtn();
   if (stageMode) renderer.render(STAGE.scene, STAGE.cam); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

@@ -150,5 +150,7 @@
  "UI_SKIP_VIDEO": "Skip video",
  "UI_WATCH_AGAIN": "Watch the film again",
  "UI_HOUSE_HINT": "Choose a room you have already opened.",
- "UI_ROOM_LOCKED": "This room opens later."
+ "UI_ROOM_LOCKED": "This room opens later.",
+ "UI_MUTE_ON": "Mute narrator",
+ "UI_MUTE_OFF": "Narrator on"
 }

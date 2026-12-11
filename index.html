@@ -143,6 +143,8 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 .hlabel.click.locked { cursor: not-allowed; }
 .hlabel.click:not(.locked):hover { box-shadow: 0 0 0 4px rgba(225, 0, 125, 0.35), 0 6px 18px rgba(40, 20, 30, 0.14); }
 @keyframes hpulse { 50% { box-shadow: 0 0 0 8px rgba(225, 0, 125, 0.25), 0 6px 18px rgba(40, 20, 30, 0.14); } }
+#roombtn { position: absolute; left: 40px; bottom: 56px; }
+.btn.ghost#roombtn { background: rgba(251, 250, 247, 0.96); color: var(--ink); box-shadow: 0 6px 24px rgba(40, 20, 30, 0.14); }
 </style>
 </head>
 <body>
@@ -156,6 +158,10 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
     </button>
     <button id="subsbtn" class="iconbtn" aria-label="Subtitles"><span>CC</span></button>
+    <button id="mutebtn" class="iconbtn" aria-label="Mute narrator" aria-pressed="false">
+      <svg class="snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.2 6.5a8 8 0 0 1 0 11"/></svg>
+      <svg class="snd-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5"/><path d="M21 9.5l-5 5"/></svg>
+    </button>
   </div>
   <div id="hint" class="pill hidden"></div>
   <div id="subs" class="hidden"></div>
