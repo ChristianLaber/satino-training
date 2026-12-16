@@ -25,7 +25,7 @@ let R = null; // the room the player is in (lobby or archive)
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1.25;
+renderer.toneMappingExposure = 1.65; // feedback Dec 2026: lighter overall (was 1.25)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
@@ -66,6 +66,10 @@ function wrapLines(g, text, maxW) {
 }
 function wrap(g, text, x, y, maxW, lh) { const ls = wrapLines(g, text, maxW); ls.forEach((l, i) => g.fillText(l, x, y + i * lh)); return y + ls.length * lh; }
 const logoImg = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = 'models/satino_logo_medium_pink.svg'; });
+const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+// pictures in the old book (feedback Dec 2026): contents page collage, chapter 1 packs, chapter 2 logos, chapter 3 right collage
+const BOOK_IMG = Object.fromEntries(await Promise.all([['collage', 'textures/book_collage.webp'], ['ch0', 'textures/book_ch1.webp'], ['ch1', 'textures/book_ch2.webp'], ['ch2r', 'textures/book_ch3_r.webp']]
+  .map(async ([k, src]) => [k, await loadImg(src)])));
 function tinted(img, color, w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
   g.drawImage(img, 0, 0, w, h); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, w, h); return c;
@@ -80,19 +84,25 @@ const brassBg = (g, w, h) => {
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.globalAlpha = 0.08; for (let i = 0; i < 900; i++) { g.fillStyle = i % 2 ? '#fff' : '#5a4320'; g.fillRect(0, Math.random() * h, w, 1); } g.globalAlpha = 1;
 };
-// brass plaque: the mission is engraved; the positioning gets engraved in the wall step (reveal 0..1)
-const plaqueBrass = (() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1067; brassBg(c.getContext('2d'), 1600, 1067); return c; })();
+const aluBg = (g, w, h) => { // brushed aluminium (feedback: neutral instead of gold)
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#e2e5e8'); gr.addColorStop(0.5, '#cdd1d5'); gr.addColorStop(1, '#bcc1c6');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.globalAlpha = 0.09; for (let i = 0; i < 1400; i++) { g.fillStyle = i % 2 ? '#fff' : '#5e646b'; g.fillRect(0, Math.random() * h, w, 1); } g.globalAlpha = 1;
+};
+// aluminium plaque: the mission is engraved; the positioning gets engraved in the wall step (reveal 0..1)
+const plaqueBrass = (() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1067; aluBg(c.getContext('2d'), 1600, 1067); return c; })();
 const plaqueTex = canvasTex(1600, 1067, () => {});
 function drawPlaque(reveal = 0) {
   const g = plaqueTex.image.getContext('2d'), w = 1600, h = 1067; g.drawImage(plaqueBrass, 0, 0);
-  const engrave = (fn) => { for (const [col, dy] of [['rgba(255,240,200,0.55)', 2], ['#2a1d0b', 0]]) { g.fillStyle = col; fn(dy); } };
-  engrave((dy) => { g.font = '700 74px Nexa'; g.fillText(T.M1_WALL_MISSION_H, 100, 150 + dy); g.font = '700 54px Nexa'; wrap(g, T.M1_WALL_MISSION, 100, 245 + dy, w - 200, 70); });
+  const engrave = (fn) => { for (const [col, dy] of [['rgba(255,255,255,0.62)', 2], ['#262a30', 0]]) { g.fillStyle = col; fn(dy); } };
+  let yM = 0;
+  engrave((dy) => { g.font = '700 70px Nexa'; g.fillText(T.M1_WALL_MISSION_H, 100, 140 + dy); g.font = '700 48px Nexa'; yM = wrap(g, T.M1_WALL_MISSION, 100, 225 + dy, w - 200, 64) - dy; });
   if (reveal > 0) {
     g.save(); g.beginPath(); g.rect(0, 0, 100 + (w - 160) * reveal, h); g.clip();
-    g.fillStyle = 'rgba(42,29,11,0.35)'; g.fillRect(100, 468, w - 200, 4);
-    engrave((dy) => { g.font = '700 60px Nexa'; g.fillText(T.M1_WALL_POS_H, 100, 580 + dy); g.font = '700 54px Nexa'; g.fillText(T.M1_WALL_POS_CLAIM, 100, 665 + dy); g.font = '700 48px Nexa'; wrap(g, T.M1_WALL_POS, 100, 755 + dy, w - 200, 64); });
+    const ys = yM + 10; g.fillStyle = 'rgba(30,34,40,0.3)'; g.fillRect(100, ys, w - 200, 4);
+    engrave((dy) => { g.font = '700 60px Nexa'; g.fillText(T.M1_WALL_POS_H, 100, ys + 100 + dy); g.font = '700 46px Nexa'; wrap(g, T.M1_WALL_POS, 100, ys + 178 + dy, w - 200, 62); });
     g.restore();
-    if (reveal < 1) { const x = 100 + (w - 160) * reveal, gr = g.createLinearGradient(x - 120, 0, x + 20, 0); gr.addColorStop(0, 'rgba(255,248,220,0)'); gr.addColorStop(0.8, 'rgba(255,248,220,0.75)'); gr.addColorStop(1, 'rgba(255,248,220,0)'); g.fillStyle = gr; g.fillRect(x - 120, 470, 140, 560); }
+    if (reveal < 1) { const x = 100 + (w - 160) * reveal, gr = g.createLinearGradient(x - 120, 0, x + 20, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - 120, 0, 140, h); }
   }
   plaqueTex.needsUpdate = true;
 }
@@ -110,7 +120,7 @@ const labelTex = canvasTex(920, 260, (g, w, h) => { brassBg(g, w, h); const lw =
 const doorTex = canvasTex(768, 256, (g, w, h) => {
   g.fillStyle = '#f8f7f3'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, 18, h);
   g.fillStyle = '#5f5f5e'; g.font = '300 52px Nexa'; g.fillText('Room 2', 70, 100);
-  g.fillStyle = '#1d1d1b'; g.font = '700 70px Nexa'; g.fillText('Customer worlds', 70, 190);
+  g.fillStyle = '#1d1d1b'; g.font = '700 70px Nexa'; g.fillText('Customer world', 70, 190);
 });
 const outsideTex = canvasTex(512, 512, (g, w, h) => {
   const gr = g.createLinearGradient(0, 0, 0, h);
@@ -270,6 +280,7 @@ roomGltf.scene.traverse((o) => {
   else if (n === 'DOR_sign') { map = doorTex; white = true; }
   if (map) { map.flipY = false; map.needsUpdate = true; }
   o.material = bakedMat(m, lightmap, map, white, ENV_BOX_A); bakedMatsA.push(o.material);
+  if (n === 'CW_plaque' || n.startsWith('CW_plaque_screw') || n.startsWith('DET_piclight')) o.material.color.setRGB(0.78, 0.8, 0.83).multiply(COOL); // feedback: aluminium instead of brass (plaque and its picture light)
 });
 for (const n of Object.keys(named)) if (/^CW_neon_(backing|standoff|transformer)/.test(n)) named[n].removeFromParent(); // the neon hangs straight on the wall
 scene.add(roomGltf.scene);
@@ -475,6 +486,7 @@ setBookOpen(0);
 // ======================================================================
 // Characters
 // ======================================================================
+const WALK_RATE = 1.5; // feedback Dec 2026: characters move 1.5 times as fast as before (1.2 m/s)
 function setupCharacter(gltf, name) {
   const root = gltf.scene;
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material) { o.material.envMap = env; o.material.envMapIntensity = 0.35; } } });
@@ -486,6 +498,7 @@ function setupCharacter(gltf, name) {
   const acts = {};
   for (const c of gltf.animations) acts[c.name] = mixer.clipAction(c);
   for (const n of ['interact', 'idle_look']) { acts[n].setLoop(THREE.LoopOnce, 1); acts[n].clampWhenFinished = true; }
+  if (acts.walk) acts.walk.timeScale = WALK_RATE; // steps keep pace with the faster walk, so the feet do not slide
   const ch = { name, root, mixer, acts, cur: null, hit, yaw: 0, idleTimer: 6 + Math.random() * 4 };
   mixer.addEventListener('finished', (e) => { if (e.action === acts.interact || e.action === acts.idle_look) playAnim(ch, 'idle', 0.45); });
   playAnim(ch, 'idle', 0);
@@ -643,12 +656,22 @@ function renderMutedSubs() {
   mutedTimer = setTimeout(renderMutedSubs, mutedLines[0].until - now + 20);
 }
 function clearMutedSubs() { mutedLines.length = 0; clearTimeout(mutedTimer); $('subs').classList.add('hidden'); }
+// lines re-worded after the department feedback (Dec 2026): until the new ElevenLabs recordings are in, they run as subtitles
+// for their reading time instead of playing the old audio. Remove an id here as soon as its new mp3 is in audio/.
+const PENDING_AUDIO = new Set(['M0_PLAN_02', 'M0_CARD_02', 'M1_ROOM_01', 'M1_WALL_02', 'M1_END_01']);
 function narrate(id) {
   if (stale()) return new Promise(() => {}); // the station was left: its chain stops here
   return new Promise((res) => {
     stopNarration();
     lastNarr = id;
     if (muted) { showMutedSubs(T[id]); res(); return; }
+    if (PENDING_AUDIO.has(id)) {
+      const t0 = performance.now(), ms = Math.max(3000, (T[id] || '').length * 62);
+      const done = () => { if (cur && cur.id === id) { cur = null; setSpeaking(false); res(); } };
+      cur = { id, res, a: { pause() {}, get currentTime() { return (performance.now() - t0) / 1000; } }, timer: setTimeout(done, ms) };
+      setSpeaking(true); $('subs').textContent = T[id]; $('subs').classList.remove('hidden');
+      return;
+    }
     const a = AUDIO_CACHE[id] || (AUDIO_CACHE[id] = new Audio(`audio/${id}.mp3`));
     a.currentTime = 0;
     const done = () => { if (cur && cur.id === id) { clearTimeout(cur.timer); cur = null; setSpeaking(false); res(); } };
@@ -738,8 +761,8 @@ const HALO_VS = `uniform float uGrow; varying vec3 vN; varying vec3 vV;
   void main() { vec4 mv = modelViewMatrix * vec4(position + normal * uGrow, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
 const HALO_FS = `uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
   void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4); gl_FragColor = vec4(uColor, uAlpha * (0.25 + 0.75 * f)); }`;
-const HALO_LAYERS = [[0.007, 1.0], [0.018, 0.6], [0.034, 0.32], [0.055, 0.15]];
-const HALO_SIZE = { book: 3.4, wall: 1.3, typewriter: 2.0, screen: 1.0, board: 1.2, postcards: 2.2 }; // small objects get a wider halo so it reads from the room view
+const HALO_LAYERS = [[0.007, 1.0], [0.018, 0.85], [0.034, 0.55], [0.055, 0.3], [0.08, 0.14]]; // feedback Dec 2026: stronger and wider glow
+const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0 }; // small objects get a wider halo so it reads from the room view
 const haloMats = {};
 for (const k in HALO_SIZE) haloMats[k] = HALO_LAYERS.map(([grow]) => new THREE.ShaderMaterial({ uniforms: { uGrow: { value: grow * HALO_SIZE[k] }, uAlpha: { value: 0 }, uColor: { value: new THREE.Color(PINK) } },
   vertexShader: HALO_VS, fragmentShader: HALO_FS, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
@@ -773,7 +796,7 @@ const keys = new Set();
 addEventListener('keydown', (e) => { if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { keys.add(e.code); if (mode === 'room') { walk.path = []; walk.onArrive = null; } e.preventDefault(); } });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-const walk = { path: [], onArrive: null, speed: 1.2 };
+const walk = { path: [], onArrive: null, speed: 1.2 * WALK_RATE };
 const SCREEN_UP = new V3(-DIR0.x, 0, -DIR0.z).normalize(), SCREEN_RIGHT = new V3(-SCREEN_UP.z, 0, SCREEN_UP.x);
 const shortAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function walkTo(target) { return new Promise((res) => { walk.path = findPath(player.root.position, target); walk.onArrive = res; if (!walk.path.length) { walk.onArrive = null; res(); } }); }
@@ -913,10 +936,9 @@ const SPREADS = {
   },
   contents: {
     L(g) {
-      paper(g); g.strokeStyle = PINK; g.lineWidth = 46; g.lineCap = 'butt';
-      g.beginPath(); g.arc(PAGE_W / 2, 1180, 420, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
-      g.globalAlpha = 0.25; g.beginPath(); g.arc(PAGE_W / 2, 1180, 330, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); g.globalAlpha = 1;
-      const lw = 620; g.drawImage(tinted(logoImg, INK, lw, lw * LOGO_AR), (PAGE_W - lw) / 2, 1300); return [];
+      paper(g); const im = BOOK_IMG.collage;
+      if (im) { const w = PAGE_W - 220, h = w * im.height / im.width; g.drawImage(im, 110, (PAGE_H - h) / 2, w, h); }
+      return [];
     },
     R(g) {
       paper(g); const regs = [];
@@ -938,11 +960,17 @@ const SPREADS = {
 CHAPTERS.forEach((c, i) => {
   SPREADS['ch' + i] = {
     L(g) { paper(g); g.fillStyle = c.color; g.fillRect(150, 230, 26, 520); g.font = '700 420px Nexa'; g.fillText(String(i + 1), 230, 640);
-      g.fillStyle = INK; g.font = '700 116px Nexa'; const y = wrap(g, c.title, 150, 1000, PAGE_W - 300, 136); g.fillStyle = c.color; g.font = '700 70px Nexa'; g.fillText(c.year, 150, y + 60); return []; },
+      g.fillStyle = INK; g.font = '700 116px Nexa'; const y = wrap(g, c.title, 150, 1000, PAGE_W - 300, 136); g.fillStyle = c.color; g.font = '700 70px Nexa'; g.fillText(c.year, 150, y + 60);
+      const im = BOOK_IMG['ch' + i]; // picture under the year
+      if (im) { const top = y + 160, maxW = PAGE_W - 300, maxH = PAGE_H - top - 150; let w = maxW, h = w * im.height / im.width; if (h > maxH) { h = maxH; w = h * im.width / im.height; } g.drawImage(im, 150, top, w, h); }
+      return []; },
     R(g) {
       paper(g); g.fillStyle = INK; g.font = '300 76px Nexa'; let y = wrap(g, c.text, 150, 300, PAGE_W - 280, 104);
       const [label, rest] = c.lines.split(' – '); y += 110; g.fillStyle = c.color; g.fillRect(150, y - 60, 90, 8);
-      g.fillStyle = INK; g.font = '700 66px Nexa'; g.fillText(label, 150, y + 30); y += 130; g.font = '300 64px Nexa';
+      g.fillStyle = INK; g.font = '700 66px Nexa'; g.fillText(label, 150, y + 30);
+      const im = BOOK_IMG['ch' + i + 'r']; // picture beside the product lines
+      if (im) { const w = 430, h = w * im.height / im.width; g.drawImage(im, PAGE_W - 150 - w, y - 60, w, h); }
+      y += 130; g.font = '300 64px Nexa';
       for (const part of rest.split(' · ')) { const y0 = y; y = wrap(g, part, 200, y, PAGE_W - 360, 84) + 34; g.fillStyle = c.color; g.beginPath(); g.arc(166, y0 - 22, 11, 0, Math.PI * 2); g.fill(); g.fillStyle = INK; }
       return [];
     },
@@ -1078,7 +1106,7 @@ function bell() {
 // Wall: mission (two terms) -> positioning engraved -> enamel signs (claim) -> neon with endings
 // ======================================================================
 const WALL_OPTS = ['M1_WALL_O1', 'M1_WALL_O2', 'M1_WALL_O3', 'M1_WALL_O4', 'M1_WALL_O5'];
-const WALL_OK = ['M1_WALL_O1', 'M1_WALL_O2'];
+const WALL_OK = ['M1_WALL_O1', 'M1_WALL_O3'];
 const signPivots = [2.35, 3.35, 4.35].map((x, i) => { // signs hang from their two top rivets and can swing
   const pv = new THREE.Object3D(); pv.position.set(x, 1.62, -5.97); scene.add(pv);
   for (const m of objMeshes([`CW_sign_${i + 1}`])) pv.attach(m); return pv;
@@ -1123,6 +1151,7 @@ async function wallEnter(fly) {
   }
   gsap.fromTo(row.children, { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.06, duration: 0.4, ease: 'power2.out', clearProps: 'opacity,transform' });
   actions([{ label: T.UI_CHECK, disabled: true }]);
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: feedback texts for "inflexible", "expensive" and "only Germany".');
   async function check() {
     const wrong = WALL.sel.filter((id) => !WALL_OK.includes(id));
     if (!wrong.length) {
@@ -1130,8 +1159,8 @@ async function wallEnter(fly) {
       for (const id of WALL_OPTS) { chips[id].disabled = true; chips[id].classList.toggle('ok', WALL_OK.includes(id)); chips[id].classList.remove('sel'); }
       feedback(T.UI_CORRECT, [T.M1_WALL_FB_OK], 'ok');
       const r = { k: 0 }; gsap.to(r, { k: 1, duration: 2.4, delay: 0.6, ease: 'power1.inOut', onUpdate: () => drawPlaque(r.k) });
-      hint(T.M1_WALL_POS_H, T.M1_WALL_POS_CLAIM);
-      if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: official English wording of the positioning.');
+      hint(T.M1_WALL_POS_H);
+      note(null);
       await new Promise((res) => setTimeout(res, 900));
       gsap.to(row, { opacity: 0, duration: 0.4 }); feedback(null);
       await narrate('M1_WALL_02');
@@ -1153,7 +1182,7 @@ async function wallEnter(fly) {
 }
 async function wallReview(fly) {
   await fly; mode = 'close'; closeClick = null; closeHover = null;
-  drawPlaque(1); hint(T.M1_WALL_POS_H, T.M1_WALL_POS_CLAIM);
+  drawPlaque(1); hint(T.M1_WALL_POS_H);
   actions([{ label: T.UI_CONTINUE, onClick: () => wallNeon(true) }]);
   narrate('M1_WALL_02');
 }
@@ -1183,7 +1212,6 @@ async function wallNeon(review = false) {
   await flyTo(WALL_VIEWS.neon, 1.3);
   hint(T.M1_WALL_S3, review ? T.M1_WALL_TIP : '');
   if (review) actions([{ label: T.UI_BACK, onClick: () => { stopNarration(); leaveObject('wall'); } }]);
-  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: English endings for the neon sign.');
   const p = narrate('M1_WALL_04'); const a = cur && cur.a; let shown = -1;
   const iv = setInterval(() => { // endings follow the narration
     const t = a ? a.currentTime : 0; let k = -1; NEON_CUES.forEach((c, i) => { if (t >= c) k = i; });
@@ -1297,7 +1325,6 @@ async function typewriterEnter(fly, review = false) {
     success(true);
   }
   hint(T.M1_CASE_Q, T.UI_DRAG_HINT); refreshCheck();
-  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: official English brand text.');
   await narrate('M1_CASE_01');
   TWX.locked = false; for (const k in chips) chips[k].disabled = false; refreshCheck();
 }
@@ -1608,7 +1635,14 @@ async function openHouse() {
     mode = 'busy'; actions([]); hint(null); await hideHouseUI(); await diveInto(SLOT_ROOM[i]);
   });
   hint(T.UI_HOUSE, T.UI_HOUSE_HINT);
-  actions([{ label: T.UI_BACK, onClick: async () => { if (mode !== 'house') return; mode = 'busy'; actions([]); hint(null); await hideHouseUI(); await diveInto(R.key); } }]);
+  const back = { label: T.UI_BACK, onClick: async () => { if (mode !== 'house') return; mode = 'busy'; actions([]); hint(null); await hideHouseUI(); await diveInto(R.key); } };
+  const again = { label: T.UI_RESTART, ghost: true, onClick: () => { // start again: asks first, then deletes the saved progress
+    if (mode !== 'house') return;
+    hint(T.UI_RESTART_Q);
+    actions([{ label: T.UI_RESTART_NO, ghost: true, onClick: () => { hint(T.UI_HOUSE, T.UI_HOUSE_HINT); actions([back, again]); } },
+      { label: T.UI_RESTART_YES, onClick: () => { clearProgress(); location.reload(); } }]);
+  } };
+  actions([back, again]);
 }
 $('housebtn').onclick = () => openHouse();
 $('housebtn').title = T.UI_HOUSE;
@@ -1682,7 +1716,7 @@ async function boardEnter(fly, review = false) {
   const iv = setInterval(() => { const t = a ? a.currentTime : 0, k = Math.min(7, Math.floor((t - 2.2) / 0.55)); if (k > lit) { lit = k; drawBoard(lit); } }, 60);
   await p; clearInterval(iv); drawBoard(7);
   showCard();
-  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: final test rules (12 questions, 80 %, 2 attempts) and the total duration.');
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the duration of each room and the total duration.');
   await narrate('M0_PLAN_02');
   actions([{ label: T.M0_PLAN_BTN, onClick: back }]);
 }
@@ -1764,6 +1798,40 @@ if (REVIEW_MODE) {
 }
 
 // ======================================================================
+// Progress in the browser (review link). In the LMS the SCORM wrapper takes this over later.
+// ======================================================================
+const SAVE_KEY = 'satino_progress_v1';
+function saveProgress() {
+  if (!player || !R) return;
+  try {
+    const rooms = {};
+    for (const k in ROOMS) { const r = ROOMS[k]; rooms[k] = { done: [...r.done], doorOpen: r.doorOpen, endStarted: r.endStarted, unlocked: r.unlocked }; }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, char: player.name, room: R.key, pos: [player.root.position.x, player.root.position.z, player.yaw], rooms, card: CARD.sel, cardSent: CARD.sent, book: BK.sel }));
+  } catch (e) {}
+}
+function loadProgress() { try { const p = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return p && p.v === 1 && CH[p.char] && ROOMS[p.room] ? p : null; } catch (e) { return null; } }
+function clearProgress() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+setInterval(() => { if (mode === 'room') saveProgress(); }, 3000);
+addEventListener('pagehide', () => { if (mode === 'room') saveProgress(); });
+async function resumeFrom(p) { // straight back into the room and the spot where the visitor stopped
+  mode = 'busy';
+  await new Promise((res) => gsap.to('#start', { opacity: 0, duration: 0.5, onComplete: () => { $('start').classList.add('hidden'); res(); } }));
+  for (const k in p.rooms) {
+    const r = ROOMS[k], d = p.rooms[k]; if (!r) continue;
+    r.done.clear(); for (const x of d.done || []) if (r.order.includes(x)) r.done.add(x);
+    r.doorOpen = r.doorOpen || !!d.doorOpen; r.endStarted = !!d.endStarted; r.unlocked = r.unlocked || !!d.unlocked; r.introPlayed = true;
+  }
+  CARD.sel = p.card || []; CARD.sent = !!p.cardSent; BK.sel = p.book || [];
+  if (ROOMS.lobby.doorOpen) NL.DOR_leaf.rotation.y = -1.35;
+  if (ROOMS.archive.doorOpen) named.DOR_leaf.rotation.y = -1.35;
+  const c = CH[p.char]; player = c; scene.add(c.root); c.root.scale.setScalar(1); c.root.visible = true;
+  CH[p.char === 'woman' ? 'man' : 'woman'].root.visible = false;
+  enterRoom(p.room); setLayers({ [p.room]: true }); jumpToView(R.view); placeChar(c, ...p.pos); playAnim(c, 'idle', 0);
+  $('hud').classList.remove('hidden'); mode = 'room'; glowOn = true; updateRing();
+  hint(T.UI_RESUME_H, T.UI_RESUME); setTimeout(() => { if (mode === 'room') hint(null); }, 5000);
+}
+
+// ======================================================================
 // Start, character choice
 // ======================================================================
 $('start_title').textContent = T.START_TITLE; $('start_claim').textContent = T.START_CLAIM; $('startbtn').textContent = T.START_BTN;
@@ -1771,14 +1839,24 @@ $('choose').querySelector('h2').textContent = T.CHAR_TITLE;
 $('walkhint').textContent = T.CHAR_HINT;
 $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
 $('startbtn').onclick = async () => {
+  const saved = loadProgress();
+  if (saved) { resumeFrom(saved); return; }
   gsap.to('#start', { opacity: 0, duration: 0.5, onComplete: () => $('start').classList.add('hidden') });
   openStage(); $('choose').classList.remove('hidden'); $('hud').classList.remove('hidden');
+  showSoundTip();
   await narrate('START_01');
 };
+// sound tip (feedback Dec 2026): on the character screen, on the right
+function showSoundTip() {
+  const tip = $('soundtip'); tip.querySelector('h3').textContent = T.UI_SOUND_H; tip.querySelector('p').textContent = T.UI_SOUND; tip.querySelector('button').textContent = T.UI_SOUND_OK;
+  tip.classList.remove('hidden'); gsap.fromTo(tip, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.5, delay: 0.6, ease: 'power2.out' });
+  tip.querySelector('button').onclick = hideSoundTip;
+}
+function hideSoundTip() { const tip = $('soundtip'); if (tip.classList.contains('hidden')) return; gsap.to(tip, { opacity: 0, x: 30, duration: 0.3, onComplete: () => tip.classList.add('hidden') }); }
 async function choose(k) {
   if (mode !== 'choose') return;
   mode = 'busy'; stopNarration(); STAGE.chosen = k; STAGE.hover = null; renderer.domElement.style.cursor = 'default';
-  $('choose').classList.add('hidden');
+  $('choose').classList.add('hidden'); hideSoundTip();
   const c = CH[k], pod = STAGE.pods[k];
   // the chosen one turns to the learner and the camera moves towards them; then the room fades in
   const p = { y: c.root.rotation.y };
@@ -1878,11 +1956,11 @@ function frame() {
   for (const g of glowable) {
     let amt = glowKeys.includes(g.k) ? glowLevel * (0.1 + 0.9 * pulse) : 0;
     if (inviteLevel > 0.005 && inviteSet.has(g.o)) amt = Math.max(amt, inviteLevel * (0.15 + 0.85 * pulse));
-    if (g.std) { g.o.material.emissive?.set(PINK).multiplyScalar((g.k === 'book' ? 0.5 : 0.22) * amt); }
+    if (g.std) { g.o.material.emissive?.set(PINK).multiplyScalar((g.k === 'book' ? 0.7 : 0.4) * amt); }
     else if (g.base) g.o.material.color.copy(g.base).lerp(PINK_C, 0.18 * amt).multiplyScalar(1 + 0.3 * amt);
   }
   for (const k of ORDER) { const on = glowKeys.includes(k) && glowLevel > 0.01; if (halos[k].on !== on) { halos[k].on = on; for (const h of halos[k].shells) h.visible = on; } }
-  for (const gk of glowKeys) HALO_LAYERS.forEach(([, a], i) => { haloMats[gk][i].uniforms.uAlpha.value = a * glowLevel * (0.15 + 0.85 * pulse); });
+  for (const gk of glowKeys) HALO_LAYERS.forEach(([, a], i) => { haloMats[gk][i].uniforms.uAlpha.value = Math.min(1, 1.35 * a) * glowLevel * (0.3 + 0.7 * pulse); });
   updateNeon(dt, tGlow);
   if (REVIEW_MODE) updateBackBtn();
   if (stageMode) renderer.render(STAGE.scene, STAGE.cam); else renderer.render(scene, camera);
