@@ -1,4 +1,4 @@
-// Satino brand training – reference implementation (beta: Module 0 lobby, Module 1 brand archive, the Satino house in between)
+// Satino brand training – reference implementation (beta: Module 0 lobby, Module 1 brand fundamentals, Module 2 customer world, the Satino house around them)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -762,7 +762,7 @@ const HALO_VS = `uniform float uGrow; varying vec3 vN; varying vec3 vV;
 const HALO_FS = `uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
   void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4); gl_FragColor = vec4(uColor, uAlpha * (0.25 + 0.75 * f)); }`;
 const HALO_LAYERS = [[0.007, 1.0], [0.018, 0.85], [0.034, 0.55], [0.055, 0.3], [0.08, 0.14]]; // feedback Dec 2026: stronger and wider glow
-const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0 }; // small objects get a wider halo so it reads from the room view
+const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0, pillars: 1.6, case: 1.4, hyginity: 2.6, terminal: 2.2 }; // small objects get a wider halo so it reads from the room view
 const haloMats = {};
 for (const k in HALO_SIZE) haloMats[k] = HALO_LAYERS.map(([grow]) => new THREE.ShaderMaterial({ uniforms: { uGrow: { value: grow * HALO_SIZE[k] }, uAlpha: { value: 0 }, uColor: { value: new THREE.Color(PINK) } },
   vertexShader: HALO_VS, fragmentShader: HALO_FS, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
@@ -845,7 +845,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const o = hitObject();
   if (o) return clickObject(o.k);
   if (ray.intersectObjects(doorTargets()).length) {
-    if (REVIEW_MODE && R.key === 'archive' && !R.endSeen) { R.endSeen = true; moduleEnd(); return; } // review: the door first plays the closing of the room
+    if (REVIEW_MODE && R.reviewEnd && !R.endSeen) { R.endSeen = true; R.reviewEnd(); return; } // review: the door first plays the closing of the room
     if (!R.doorOpen) toast(T.UI_DOOR_LOCKED); else R.exit(); return;
   }
   const p = ray.ray.intersectPlane(floorPlane, new V3());
@@ -1339,7 +1339,7 @@ const doorLight = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.3), new THREE.Me
 doorLight.position.set(7.2, 1.12, -6.2); scene.add(doorLight);
 async function toNextRoom() {
   mode = 'busy'; updateRing(); keys.clear(); hint(null);
-  await walkTo(new V3(7.2, 0, -5.45)); await turnTo(Math.PI);
+  await walkTo(new V3(R.x + 7.2, 0, -5.45)); await turnTo(Math.PI);
   await new Promise((res) => setTimeout(res, 300));
   $('betaend').textContent = T.BETA_END_T; $('betaend').classList.remove('hidden');
 }
@@ -1510,7 +1510,8 @@ const HM = {
   plant: new THREE.MeshStandardMaterial({ color: '#6f9a63', roughness: 0.9 }),
 };
 function hbox(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); HOUSE.add(m); return m; }
-for (let i = 2; i <= 6; i++) { // the rooms still to come: empty shells
+hbox(0.22, 3.0, 6.2, HM.wall, 8.4 - 0.29, 1.5, -3.05); // between archive and customer world
+for (let i = 3; i <= 6; i++) { // the rooms still to come: empty shells
   const [x, y] = SLOTS[i];
   hbox(8.4, 0.35, 6.2, HM.slab, x + 4, y - 0.175, -3.05);
   hbox(8.4, 3.0, 0.2, HM.inner, x + 4, y + 1.5, -6.1);
@@ -1579,6 +1580,7 @@ const SHELLS = houseMeshes;
 async function houseOut(dur = 2.4) {
   const others = Object.keys(ROOM_MESHES).filter((k) => k !== R.key);
   setRoomLight(roomGltf.scene, ROOMS.archive.unlocked ? 1 : 0.2);
+  if (ROOMS.customer) setRoomLight(ROOMS.customer.root, ROOMS.customer.unlocked ? 1 : 0.2);
   const fadeIn = [...others.flatMap((k) => ROOM_MESHES[k]), ...SHELLS];
   setOpacity(fadeIn, 0); setLayers({ lobby: true, archive: true, house: true });
   fadeMeshes(fadeIn.filter((m) => m.material !== HM.glass), 1, 1.3); gsap.to(HM.glass, { opacity: 0.25, duration: 1.3 });
@@ -1762,6 +1764,286 @@ async function postcardsEnter(fly, review = false) {
   }
 }
 
+// ======================================================================
+// Module 2 · Customer world: the third baked room, right of the archive (house slot 2)
+// ======================================================================
+const CX = 8.4; // origin of the room in the house
+const bv = (x, y, z) => new V3(CX + x, z, -y); // Blender (x along the back wall, y along the left wall, z up) -> three.js
+const [custGltf, custLm, ...photoImgs] = await Promise.all([loadModel('models/customer.glb'), texLoader.loadAsync('models/customer_lm.png'),
+  ...['hotel', 'office', 'hospital', 'restaurant'].map((n) => loadImg(`textures/photo_${n}.webp`))]);
+custLm.flipY = false; custLm.colorSpace = THREE.SRGBColorSpace; custLm.channel = 1;
+const ENV_BOX_C = { min: new V3(CX, 0, -6), max: new V3(CX + 8, 3, 0), pos: new V3(CX + 4, 1.3, -3) };
+const NC = {}; // customer-world nodes by name
+const photoTex = (img, label, right) => canvasTex(1200, img && img.width / img.height > 1.6 ? 675 : 800, (g, w, h) => { // the wall photos: picture, dark band and name (feedback: "Hospital" on the right, the column hides the left)
+  if (img) { const s = Math.max(w / img.width, h / img.height); g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); }
+  const gr = g.createLinearGradient(0, h - 190, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.55)'); g.fillStyle = gr; g.fillRect(0, h - 190, w, 190);
+  g.fillStyle = '#ffffff'; g.font = '700 68px Nexa'; g.textBaseline = 'alphabetic'; g.textAlign = right ? 'right' : 'left'; g.fillText(label, right ? w - 60 : 60, h - 58);
+});
+const PHOTO_TEX = { hotel: photoTex(photoImgs[0], T.M2_PHOTO_1), office: photoTex(photoImgs[1], T.M2_PHOTO_2), hospital: photoTex(photoImgs[2], T.M2_PHOTO_3, true), restaurant: photoTex(photoImgs[3], T.M2_PHOTO_4) };
+const logoPrint = (w, h) => canvasTex(w, h, (g) => { g.fillStyle = '#f7f6f3'; g.fillRect(0, 0, w, h); const lw = w * 0.8, lh = lw * LOGO_AR; g.drawImage(logoImg, (w - lw) / 2, (h - lh) / 2, lw, lh); });
+const labelTexC = (text) => canvasTex(800, 200, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d1d1b'; g.font = `700 ${text.length > 16 ? 54 : 66}px Nexa`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4); });
+const certTex = canvasTex(420, 570, (g, w, h) => { // certificate in the display case: paper, frame line, gold seal
+  g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9a34a'; g.lineWidth = 8; g.strokeRect(22, 22, w - 44, h - 44);
+  g.fillStyle = '#3b3b3b'; g.font = '700 40px Nexa'; g.textAlign = 'center'; g.fillText('CERTIFICATE', w / 2, 110);
+  g.fillStyle = '#9a9a9a'; for (let i = 0; i < 5; i++) g.fillRect(80, 160 + i * 34, w - 160, 8);
+  const r = g.createRadialGradient(w / 2, 420, 10, w / 2, 420, 78); r.addColorStop(0, '#f3d27a'); r.addColorStop(1, '#c9962e'); g.fillStyle = r; g.beginPath(); g.arc(w / 2, 420, 72, 0, Math.PI * 2); g.fill();
+});
+const termScreenTex = canvasTex(960, 680, (g, w, h) => { // "Your feedback" with the magenta touch button
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d1d1b'; g.font = '700 92px Nexa'; g.textAlign = 'center'; g.fillText(T.M2_TERM_SCREEN, w / 2, 200);
+  g.fillStyle = PINK; g.beginPath(); g.roundRect(300, 290, 360, 250, 40); g.fill();
+  g.strokeStyle = '#ffffff'; g.lineWidth = 16; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); // a pointing hand, drawn as a simple line icon
+  g.moveTo(470, 500); g.lineTo(450, 420); g.moveTo(470, 500); g.lineTo(560, 500); g.lineTo(575, 430); g.lineTo(545, 410); g.moveTo(470, 440); g.lineTo(470, 350); g.stroke();
+  g.lineWidth = 8; g.beginPath(); g.arc(470, 345, 34, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+});
+SURF.M_parquet_honey = { alb: 'parquet_honey', nrm: ['parquet', 0.6], rgh: 'parquet', r: 1, env: 0.9 };
+SURF.M_bench_fabric = { alb: 'fabric', tint: true, nrm: ['fabric', 0.7], r: 0.92, env: 0.15 };
+SURF.M_plastic_white = { rgh: 'satin', r: 0.7, env: 0.8 };
+SURF.M_frame_light = { r: 0.6, env: 0.5 };
+for (const k of ['parquet_honey_albedo']) { const t = await texLoader.loadAsync(`textures/${k}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MAX_ANISO; t.colorSpace = THREE.SRGBColorSpace; TX[k] = t; }
+const bakedMatsC = [];
+custGltf.scene.position.x = CX;
+custGltf.scene.traverse((o) => {
+  NC[o.name] = o; if (!o.isMesh) return;
+  const m = o.material, n = o.name;
+  if (n.startsWith('DET_sconce_') && n.endsWith('_shade')) { o.material = new THREE.MeshBasicMaterial({ color: '#fff3df', toneMapped: false }); return; }
+  if (n.startsWith('CASE_glass')) { o.material = new THREE.MeshBasicMaterial({ color: '#eaf4f8', transparent: true, opacity: 0.13, depthWrite: false }); o.renderOrder = 2; return; }
+  if (n === 'PIL_logo') { o.material = new THREE.MeshBasicMaterial({ color: '#d4087a' }); return; } // the logo on the beam: flat Satino magenta
+  if (n === 'TERM_screen_print') { termScreenTex.flipY = false; o.material = new THREE.MeshBasicMaterial({ map: termScreenTex, toneMapped: false }); return; }
+  if (n.startsWith('EXB_')) { // the exhibits move (station 2): lit live
+    o.material = m.clone(); o.material.envMap = env; o.material.envMapIntensity = 0.8; o.material.color.multiply(COOL);
+    if (n === 'EXB_cert_print') { o.material = new THREE.MeshStandardMaterial({ map: certTex, roughness: 0.8 }); }
+    if (n === 'EXB_award_crystal') { o.material.transparent = true; o.material.opacity = 0.88; o.material.roughness = 0.08; o.material.envMapIntensity = 1.6; }
+    o.castShadow = true; return;
+  }
+  if (!o.geometry.attributes.uv1) return;
+  let map = null, white = false;
+  const ph = n.match(/^CUS_photo_(\w+)_print$/), lb = n.match(/^CASE_label_(\d)_print$/);
+  if (ph) { map = PHOTO_TEX[ph[1]]; white = true; }
+  else if (lb) { map = labelTexC(T['M2_CASE_L' + lb[1]]); white = true; }
+  else if (n === 'TERM_logo_print') { map = logoPrint(400, 120); white = true; }
+  else if (n === 'HYG_logo_print') { map = logoPrint(400, 125); white = true; }
+  if (map) { map.flipY = false; map.needsUpdate = true; }
+  o.material = bakedMat(m, custLm, map, white, ENV_BOX_C); bakedMatsC.push(o.material);
+  if (n.startsWith('PLT_') && /leaf/.test(m.name)) { o.material.map = TX.leaf_paddle_albedo; o.material.normalMap = TX.leaf_paddle_normal; o.material.normalScale = new THREE.Vector2(0.8, 0.8); o.material.side = THREE.DoubleSide; }
+});
+scene.add(custGltf.scene);
+custGltf.scene.updateMatrixWorld(true);
+const doorLightC = doorLight.clone(); doorLightC.position.x += CX; scene.add(doorLightC);
+const roomEnvC = captureRoom(custGltf.scene, [], ENV_BOX_C, [0.33, 0.31, 0.29], [0.29, 0.28, 0.26]);
+for (const mt of bakedMatsC) { mt.envMap = roomEnvC; mt.envMapIntensity = mt.userData.env; mt.needsUpdate = true; }
+const custMeshes = (prefixes) => objMeshesIn(custGltf.scene, prefixes);
+const NAV_CUSTOMER = { rects: ['OBJ_bench', 'OBJ_case', 'OBJ_terminal', 'PLT_corner', 'OBJ_hyginity'].filter((n) => NC[n])
+  .map((n) => { const b = boxOf(NC[n]); return [b.min.x - CX, b.max.x - CX, -b.max.z, -b.min.z]; }), circles: [[3.15, 3.55, 1.45]] };
+
+// close-up views
+const PIL_X = 3.15, PIL_Y = [2.77, 3.29, 3.81, 4.33]; // the four columns (Blender)
+const EXB_X = [3.17, 3.95, 4.75, 5.55]; // the four exhibits (Blender x, at the back wall)
+const EXB_KEYS = ['EXB_award', 'EXB_bale', 'EXB_cert', 'EXB_disp'];
+const fovFor = (vh, d = 24) => deg(2 * Math.atan(vh / 2 / d));
+const pillarsView = () => ({ target: bv(PIL_X, 3.55, 1.5), dir: new V3(1, 0.2, 0.1).normalize(), up: UP, dist: 24, fov: fovFor(3.5) });
+const caseView = () => ({ target: bv(4.36, 5.6, 1.12), dir: new V3(0, 0.32, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.95) });
+const hygView = () => ({ target: bv(0.2, 1.62, 1.58), dir: new V3(1, 0.14, 0.08).normalize(), up: UP, dist: 24, fov: fovFor(1.25) });
+const termView = () => ({ target: bv(4.05, 0.62, 1.05), dir: new V3(0.5, 0.5, 0.7).normalize(), up: UP, dist: 24, fov: fovFor(1.7) });
+Object.assign(OBJ, {
+  pillars: { spot: bv(5.0, 3.4, 0), yaw: -Math.PI / 2, meshes: custMeshes(['PIL_']), glow: custMeshes(['PIL_col_']), view: pillarsView, enter: pillarsEnter, review: (fly) => pillarsEnter(fly, true), hide: () => charMeshes() },
+  case: { spot: bv(4.4, 4.95, 0), yaw: Math.PI, meshes: custMeshes(['CASE_', 'EXB_']), glow: custMeshes(['CASE_body', 'CASE_top']), view: caseView, enter: caseEnter, review: (fly) => caseEnter(fly, true), hide: () => [...charMeshes(), ...custMeshes(['PIL_'])] },
+  hyginity: { spot: bv(0.85, 1.1, 0), yaw: -Math.PI / 2, meshes: custMeshes(['HYG_']), glow: custMeshes(['HYG_body', 'HYG_towel']), view: hygView, enter: hygEnter, review: (fly) => hygEnter(fly, true), hide: () => charMeshes() },
+  terminal: { spot: bv(4.95, 0.75, 0), yaw: Math.atan2(-0.65, 0.33), meshes: custMeshes(['TERM_']), glow: custMeshes(['TERM_post', 'TERM_head_body', 'TERM_bezel']), view: termView, enter: termEnter, review: (fly) => termEnter(fly, true), hide: () => charMeshes() },
+});
+addGlowable(['pillars', 'case', 'hyginity', 'terminal']);
+makeHalos(['pillars', 'case', 'hyginity', 'terminal']);
+LAYERS.customer = scene.children.filter((o) => !o.isLight && !LAYERS.archive.includes(o) && !LAYERS.lobby.includes(o) && ![catcher, key.target, bookSpot.target, CH.woman.root, CH.man.root].includes(o));
+ROOMS.customer = { key: 'customer', n: 2, x: CX, nav: NAV_CUSTOMER, order: ['pillars', 'case', 'hyginity', 'terminal'], done: new Set(), doorOpen: false, endStarted: false, unlocked: false, introPlayed: false,
+  view: fitRoomView(CX), doors: custMeshes(['DOR_']), doorLight: doorLightC, start: [CX + 6.2, -1.7, -2.14], intro: 'M2_ROOM_01',
+  allDone: () => moduleEnd2(), reviewEnd: () => moduleEnd2(), exit: () => toNextRoom(), root: custGltf.scene };
+ROOMS.archive.exit = () => goToRoom('archive', 'customer');
+ROOMS.archive.reviewEnd = () => moduleEnd();
+ROOMS.archive.root = roomGltf.scene;
+SLOT_ROOM[2] = 'customer';
+ROOM_MESHES.customer = meshesOf([custGltf.scene, doorLightC]);
+
+const m2Pending = ['M2_ROOM_01', 'M2_PIL_01', 'M2_PIL_N1', 'M2_PIL_N2', 'M2_PIL_N3', 'M2_PIL_N4', 'M2_PIL_02', 'M2_CASE_01', 'M2_CASE_02', 'M2_HYG_01', 'M2_HYG_02', 'M2_TERM_01', 'M2_END_01'];
+for (const id of m2Pending) PENDING_AUDIO.add(id); // not recorded yet: subtitles for their reading time
+
+// ----------------------------------------------------------------------
+// Station 1: the four pillars – click each column, its name and meaning appear
+// ----------------------------------------------------------------------
+const PIL = { opened: new Set() };
+async function pillarsEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  const count = () => T.M2_PIL_COUNT.replace('{n}', String(PIL.opened.size));
+  hint(T.M2_PIL_Q, review ? '' : count());
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the official English pillar names "Excellence" and "Inspiring experience".');
+  const card = el('div', 'rulescard m2pillar'); card.style.display = 'none'; closeUI.append(card);
+  let locked = !review;
+  const tags = PIL_Y.map((y, i) => {
+    const b = el('button', 'm2tag'); b.innerHTML = `<b>${i + 1}</b><span></span>`;
+    const [sx, sy] = toStage(bv(PIL_X + 0.25, y, 0.95)); Object.assign(b.style, { left: sx + 'px', top: sy + 'px' });
+    closeUI.append(b);
+    b.onclick = async () => {
+      if (locked) return;
+      tags.forEach((t, j) => t.classList.toggle('sel', j === i));
+      b.classList.add('open');
+      card.innerHTML = ''; card.append(el('h3', null, T['M2_PIL_NAME' + (i + 1)]), el('p', null, T['M2_PIL_TEXT' + (i + 1)])); card.style.display = '';
+      gsap.fromTo(card, { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.4, ease: 'power2.out', clearProps: 'opacity,transform' });
+      const first = !PIL.opened.has(i); PIL.opened.add(i); if (!review) hint(T.M2_PIL_Q, count());
+      await narrate('M2_PIL_N' + (i + 1));
+      if (!review && first && PIL.opened.size === 4) { locked = true; await narrate('M2_PIL_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]); locked = false; }
+    };
+    return b;
+  });
+  gsap.fromTo(tags, { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.12, duration: 0.4, clearProps: 'opacity,transform' });
+  const back = () => { stopNarration(); note(null); done.add('pillars'); leaveObject('pillars'); };
+  if (review) { actions([{ label: T.UI_BACK, onClick: back }]); return; }
+  await narrate('M2_PIL_01'); locked = false;
+}
+
+// ----------------------------------------------------------------------
+// Station 2: the display case – which pillar is behind each exhibit?
+// ----------------------------------------------------------------------
+const CASE_OK = [0, 3, 1, 2]; // exhibit -> pillar index (award: excellence, paper loop: responsibility, skin test: hygiene, easy dispenser: experience)
+const CS = { placed: [null, null, null, null], sel: null };
+const EXB_Y0 = {};
+function liftExhibit(i, up) { const g = NC[EXB_KEYS[i]]; if (EXB_Y0[i] === undefined) EXB_Y0[i] = g.position.y; gsap.to(g.position, { y: EXB_Y0[i] + (up ? 0.035 : 0), duration: 0.5, ease: 'power2.out' }); }
+async function caseEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  hint(T.M2_CASE_Q, T.M2_CASE_HINT);
+  let locked = true;
+  const cards = EXB_X.map((x, i) => {
+    const c = el('button', 'm2ex'); c.append(el('span', null, T['M2_CASE_E' + (i + 1)]), el('b'));
+    const [sx, sy] = toStage(bv(x, 5.73, 1.04)); Object.assign(c.style, { left: sx + 'px', top: sy + 'px' }); closeUI.append(c);
+    c.onclick = () => { if (locked || CS.placed[i] !== null) return; CS.sel = i; cards.forEach((k, j) => k.classList.toggle('sel', j === i)); feedback(null); };
+    return c;
+  });
+  const row = el('div', 'chiprow m2pillars'); Object.assign(row.style, { left: '960px', top: '150px' }); closeUI.append(row);
+  [1, 2, 3, 4].forEach((p) => {
+    const b = el('button', 'chip', T['M2_PIL_NAME' + p]); row.append(b);
+    b.onclick = async () => {
+      if (locked || CS.sel === null) return;
+      const i = CS.sel;
+      if (CASE_OK[i] === p - 1) {
+        CS.placed[i] = p - 1; CS.sel = null; cards[i].classList.remove('sel'); cards[i].classList.add('ok'); cards[i].lastChild.textContent = T['M2_PIL_NAME' + p];
+        liftExhibit(i, true); feedback(T.UI_CORRECT, [T['M2_CASE_OK' + (i + 1)]], 'ok');
+        if (CS.placed.every((v) => v !== null)) { locked = true; await sleep(1800); feedback(null); if (!review) await narrate('M2_CASE_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]); }
+      } else {
+        feedback(T.UI_NOT_QUITE, [T.M2_CASE_NO], 'bad');
+        gsap.fromTo(cards[i], { x: -8 }, { x: 0, duration: 0.4, ease: 'elastic.out(1, 0.3)', clearProps: 'transform' });
+      }
+    };
+  });
+  gsap.fromTo([...cards, row], { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.1, duration: 0.4, clearProps: 'opacity,transform' });
+  const back = () => { stopNarration(); feedback(null); done.add('case'); leaveObject('case'); };
+  if (review) { actions([{ label: T.UI_BACK, onClick: back }]); locked = false; return; }
+  await narrate('M2_CASE_01'); locked = false;
+}
+
+// ----------------------------------------------------------------------
+// Station 3: the HYGINITY dispenser – an estimate, then what sets Satino apart
+// ----------------------------------------------------------------------
+async function hygEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  hint(T.M2_HYG_Q, T.M2_HYG_HINT);
+  const card = el('div', 'rulescard m2hyg'); card.append(el('h3', null, T.M2_HYG_Q));
+  const opts = el('div', 'm2opts'); card.append(opts); closeUI.append(card);
+  gsap.fromTo(card, { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power2.out', clearProps: 'opacity,transform' });
+  let locked = !review;
+  const back = () => { stopNarration(); note(null); done.add('hyginity'); leaveObject('hyginity'); };
+  const btns = [1, 2, 3].map((k) => {
+    const b = el('button', 'chip', T['M2_HYG_O' + k]); opts.append(b);
+    b.onclick = async () => {
+      if (locked) return; locked = true;
+      btns.forEach((x, j) => { x.disabled = true; if (j === 1) x.classList.add('ok'); else if (x === b) x.classList.add('bad'); });
+      const res = el('p', 'm2res', T.M2_HYG_RES); const fh = el('h3', null, T.M2_HYG_F_H); const ul = el('ul'); for (const f of [1, 2, 3]) ul.append(el('li', null, T['M2_HYG_F' + f]));
+      card.append(res, fh, ul);
+      gsap.fromTo([res, fh, ...ul.children], { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: review ? 0.1 : 1.6, duration: 0.45, clearProps: 'opacity,transform' });
+      if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the English name of "Bundespreis Ecodesign" (here: German Federal Ecodesign Award).');
+      if (!review) await narrate('M2_HYG_02');
+      actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+    };
+    return b;
+  });
+  if (review) { actions([{ label: T.UI_BACK, onClick: back }]); return; }
+  await narrate('M2_HYG_01'); locked = false;
+}
+
+// ----------------------------------------------------------------------
+// Station 4: the feedback terminal – knowledge check, four of seven terms
+// ----------------------------------------------------------------------
+const TERM_OK = ['M2_TERM_O1', 'M2_TERM_O3', 'M2_TERM_O4', 'M2_TERM_O6'];
+const TQ = { sel: [] };
+async function termEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  hint(T.M2_TERM_Q, T.M2_TERM_HINT);
+  const panel = el('div', 'm2term'); panel.append(el('h3', null, T.M2_TERM_Q));
+  const grid = el('div', 'm2grid'); panel.append(grid); closeUI.append(panel);
+  gsap.fromTo(panel, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'power2.out', clearProps: 'opacity,transform' });
+  let locked = true;
+  const ids = [1, 2, 3, 4, 5, 6, 7].map((i) => 'M2_TERM_O' + i), btn = {};
+  const refresh = () => { for (const id of ids) btn[id].classList.toggle('sel', TQ.sel.includes(id)); actions([{ label: T.M2_TERM_BTN, disabled: TQ.sel.length !== 4, onClick: check }]); };
+  for (const id of ids) {
+    const b = el('button', 'chip', T[id]); btn[id] = b; grid.append(b);
+    b.onclick = () => {
+      if (locked) return; const i = TQ.sel.indexOf(id);
+      if (i >= 0) TQ.sel.splice(i, 1); else if (TQ.sel.length < 4) TQ.sel.push(id); else return;
+      for (const k of ids) btn[k].classList.remove('bad'); feedback(null); refresh();
+    };
+  }
+  const back = () => { stopNarration(); feedback(null); done.add('terminal'); leaveObject('terminal'); };
+  async function check() {
+    const wrong = TQ.sel.filter((id) => !TERM_OK.includes(id));
+    if (!wrong.length) {
+      locked = true; actions([]);
+      for (const id of ids) { btn[id].disabled = true; btn[id].classList.toggle('ok', TERM_OK.includes(id)); btn[id].classList.remove('sel'); }
+      feedback(T.UI_CORRECT, [T.M2_TERM_OK], 'ok'); await sleep(1800); feedback(null);
+      back(); return;
+    }
+    for (const id of wrong) btn[id].classList.add('bad');
+    feedback(T.M2_TERM_BAD, wrong.map((id) => T['M2_TERM_FB' + id.slice(-1)]), 'bad');
+    TQ.sel = TQ.sel.filter((id) => !wrong.includes(id)); actions([{ label: T.M2_TERM_BTN, disabled: true, onClick: check }]);
+    for (const id of ids) btn[id].classList.toggle('sel', TQ.sel.includes(id));
+  }
+  if (review) { locked = false; refresh(); actions([{ label: T.UI_BACK, ghost: true, onClick: back }, { label: T.M2_TERM_BTN, disabled: true, onClick: check }]); return; }
+  refresh(); await narrate('M2_TERM_01'); locked = false;
+}
+
+// closing of the room: the four pillars once more, then the door to the next room opens
+async function moduleEnd2() {
+  mode = 'busy'; hint(null); keys.clear();
+  const card = el('div'); card.id = 'endcard'; card.classList.add('m2end');
+  const sat = el('div'); sat.append(el('h3', null, T.M2_END_T)); const ul = el('ul'); for (const i of [1, 2, 3, 4]) ul.append(el('li', null, T['M2_PIL_NAME' + i])); sat.append(ul);
+  card.append(sat); closeUI.append(card);
+  gsap.fromTo(card, { opacity: 0, scale: 0.96, xPercent: -50, yPercent: -50 }, { opacity: 1, scale: 1, xPercent: -50, yPercent: -50, duration: 0.5, ease: 'power2.out' });
+  gsap.fromTo(ul.children, { opacity: 0, x: 16 }, { opacity: 1, x: 0, stagger: 0.8, delay: 1.2, duration: 0.5, clearProps: 'opacity,transform' });
+  await narrate('M2_END_01');
+  actions([{ label: T.UI_CONTINUE, onClick: async () => {
+    actions([]); await new Promise((res) => gsap.to(card, { opacity: 0, duration: 0.4, onComplete: res })); card.remove();
+    gsap.to(NC.DOR_leaf.rotation, { y: -1.35, duration: 1.8, ease: 'power2.inOut' }); R.doorOpen = true;
+    mode = 'room'; updateRing(); hint(T.UI_DOOR_OPEN);
+  } }]);
+}
+
+// from one room's door to the next room, through the house (like lobby -> archive)
+async function goToRoom(fromKey, toKey) {
+  const from = ROOMS[fromKey], to = ROOMS[toKey], si = SLOT_ROOM.indexOf(fromKey), ti = SLOT_ROOM.indexOf(toKey);
+  mode = 'busy'; updateRing(); keys.clear(); hint(null); actions([]); glowOn = false; $('housebtn').disabled = true;
+  await walkTo(new V3(from.x + 7.2, 0, -5.45)); await turnTo(Math.PI);
+  playAnim(player, 'walk', 0.2); gsap.to(player.root.position, { z: -6.2, duration: 1.1, ease: 'none' });
+  await fadeMeshes(charMeshes(), 0, 1.0); playAnim(player, 'idle', 0.2);
+  from.lastPos = [from.x + 7.2, -5.2, 0];
+  const first = !to.unlocked;
+  await houseOut(2.6);
+  const ui = showHouseUI(houseStates(toKey));
+  if (first) {
+    await sleep(500); await drawPath(ui.svg, si, ti, 1.3);
+    const lk = { k: 0.2 }; gsap.to(lk, { k: 1, duration: 1.0, ease: 'power2.out', onUpdate: () => setRoomLight(to.root, lk.k) });
+    to.unlocked = true; ui.labels[ti].className = 'hlabel now';
+    await sleep(1100);
+  } else await sleep(900);
+  await hideHouseUI();
+  to.lastPos = null;
+  await diveInto(toKey, 2.4);
+}
+
 enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
 
 // ======================================================================
@@ -1787,10 +2069,13 @@ function resetStation(k) {
   if (k === 'wall') { WALL.sel = []; WALL.locked = true; WALL.signLocked = true; neonState.end = 0; drawPlaque(0); }
   if (k === 'typewriter') { TWX.slots = [null, null, null, null, null]; TWX.tries = 0; TWX.sel = null; TWX.locked = true; TWX.solved = false; }
   if (k === 'postcards') { CARD.sel = []; CARD.sent = false; }
+  if (k === 'pillars') PIL.opened = new Set();
+  if (k === 'case') { CS.placed = [null, null, null, null]; CS.sel = null; EXB_KEYS.forEach((_, i) => liftExhibit(i, false)); }
+  if (k === 'terminal') TQ.sel = [];
 }
 if (REVIEW_MODE) {
   for (const k in ROOMS) { ROOMS[k].unlocked = true; ROOMS[k].doorOpen = true; }
-  NL.DOR_leaf.rotation.y = -1.35; named.DOR_leaf.rotation.y = -1.35;
+  NL.DOR_leaf.rotation.y = -1.35; named.DOR_leaf.rotation.y = -1.35; NC.DOR_leaf.rotation.y = -1.35;
   $('betaend').style.cursor = 'pointer';
   const bb = document.createElement('button'); bb.id = 'roombtn'; bb.className = 'btn ghost hidden'; bb.textContent = T.UI_BACK; stage.insertBefore(bb, $('toast'));
   bb.onclick = () => abortStation();
@@ -1824,6 +2109,7 @@ async function resumeFrom(p) { // straight back into the room and the spot where
   CARD.sel = p.card || []; CARD.sent = !!p.cardSent; BK.sel = p.book || [];
   if (ROOMS.lobby.doorOpen) NL.DOR_leaf.rotation.y = -1.35;
   if (ROOMS.archive.doorOpen) named.DOR_leaf.rotation.y = -1.35;
+  if (ROOMS.customer.doorOpen) NC.DOR_leaf.rotation.y = -1.35;
   const c = CH[p.char]; player = c; scene.add(c.root); c.root.scale.setScalar(1); c.root.visible = true;
   CH[p.char === 'woman' ? 'man' : 'woman'].root.visible = false;
   enterRoom(p.room); setLayers({ [p.room]: true }); jumpToView(R.view); placeChar(c, ...p.pos); playAnim(c, 'idle', 0);
