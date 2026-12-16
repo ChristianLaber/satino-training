@@ -1838,14 +1838,22 @@ $('start_title').textContent = T.START_TITLE; $('start_claim').textContent = T.S
 $('choose').querySelector('h2').textContent = T.CHAR_TITLE;
 $('walkhint').textContent = T.CHAR_HINT;
 $('loading').classList.add('hidden'); $('start').classList.remove('hidden');
-$('startbtn').onclick = async () => {
+// a saved visit: the start screen offers to continue or to start the whole training again from the beginning
+if (loadProgress()) { $('startbtn').textContent = T.UI_RESUME_GO; $('restartbtn').textContent = T.UI_RESTART; $('restartbtn').classList.remove('hidden'); }
+let started = false;
+$('restartbtn').onclick = () => { if (started) return; started = true; clearProgress(); freshStart(); };
+$('startbtn').onclick = () => {
+  if (started) return; started = true;
   const saved = loadProgress();
   if (saved) { resumeFrom(saved); return; }
+  freshStart();
+};
+async function freshStart() {
   gsap.to('#start', { opacity: 0, duration: 0.5, onComplete: () => $('start').classList.add('hidden') });
   openStage(); $('choose').classList.remove('hidden'); $('hud').classList.remove('hidden');
   showSoundTip();
   await narrate('START_01');
-};
+}
 // sound tip (feedback Dec 2026): on the character screen, on the right
 function showSoundTip() {
   const tip = $('soundtip'); tip.querySelector('h3').textContent = T.UI_SOUND_H; tip.querySelector('p').textContent = T.UI_SOUND; tip.querySelector('button').textContent = T.UI_SOUND_OK;
