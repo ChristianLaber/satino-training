@@ -658,7 +658,7 @@ function renderMutedSubs() {
 function clearMutedSubs() { mutedLines.length = 0; clearTimeout(mutedTimer); $('subs').classList.add('hidden'); }
 // lines re-worded after the department feedback (Dec 2026): until the new ElevenLabs recordings are in, they run as subtitles
 // for their reading time instead of playing the old audio. Remove an id here as soon as its new mp3 is in audio/.
-const PENDING_AUDIO = new Set(['M0_PLAN_02', 'M0_CARD_02', 'M1_ROOM_01', 'M1_WALL_02', 'M1_END_01']);
+const PENDING_AUDIO = new Set(['M0_PLAN_02', 'M0_CARD_02', 'M1_ROOM_01', 'M1_END_01']);
 function narrate(id) {
   if (stale()) return new Promise(() => {}); // the station was left: its chain stops here
   return new Promise((res) => {
