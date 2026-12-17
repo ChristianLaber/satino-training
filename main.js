@@ -1860,12 +1860,11 @@ const EXB_KEYS = ['EXB_award', 'EXB_bale', 'EXB_cert', 'EXB_disp'];
 const fovFor = (vh, d = 24) => deg(2 * Math.atan(vh / 2 / d));
 const pillarsView = () => ({ target: bv(PIL_X, 3.55, 1.5), dir: new V3(1, 0.2, 0.1).normalize(), up: UP, dist: 24, fov: fovFor(3.5) });
 const caseView = () => ({ target: bv(4.36, 5.6, 0.96), dir: new V3(0, 0.32, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.95) });
-const hygView = () => ({ target: bv(0.2, 1.62, 1.58), dir: new V3(1, 0.14, 0.08).normalize(), up: UP, dist: 24, fov: fovFor(1.25) });
-const termView = () => ({ target: bv(4.05, 0.62, 1.05), dir: new V3(0.5, 0.5, 0.7).normalize(), up: UP, dist: 24, fov: fovFor(1.7) });
+const hygView = () => ({ target: bv(0.2, 1.08, 1.39), dir: new V3(1, 0.1, 0.06).normalize(), up: UP, dist: 24, fov: fovFor(1.5) });
 Object.assign(OBJ, {
   pillars: { spot: bv(5.0, 3.4, 0), yaw: -Math.PI / 2, meshes: custMeshes(['PIL_']), glow: custMeshes(['PIL_col_']), view: pillarsView, enter: pillarsEnter, review: (fly) => pillarsEnter(fly, true), hide: () => charMeshes() },
   case: { spot: bv(4.4, 4.95, 0), yaw: Math.PI, meshes: custMeshes(['CASE_', 'EXB_']), glow: custMeshes(['CASE_body', 'CASE_top']), view: caseView, enter: caseEnter, review: (fly) => caseEnter(fly, true), hide: () => [...charMeshes(), ...custMeshes(['PIL_'])] },
-  hyginity: { spot: bv(0.85, 1.1, 0), yaw: -Math.PI / 2, meshes: custMeshes(['HYG_']), glow: custMeshes(['HYG_body']), view: hygView, enter: hygEnter, review: (fly) => hygEnter(fly, true), hide: () => charMeshes() },
+  hyginity: { spot: bv(0.85, 1.1, 0), yaw: -Math.PI / 2, meshes: custMeshes(['HYG_']), glow: custMeshes(['HYG_body']), view: hygView, enter: hygEnter, review: (fly) => hygEnter(fly, true), hide: () => [...charMeshes(), ...custMeshes(['TERM_'])] },
   terminal: { spot: bv(4.95, 0.75, 0), yaw: Math.atan2(-0.65, 0.33), meshes: custMeshes(['TERM_']), glow: custMeshes(['TERM_post', 'TERM_head_body', 'TERM_bezel']), view: termView, enter: termEnter, review: (fly) => termEnter(fly, true), hide: () => charMeshes() },
 });
 addGlowable(['pillars', 'case', 'hyginity', 'terminal']);
@@ -1986,72 +1985,161 @@ async function caseEnter(fly, review = false) {
 }
 
 // ----------------------------------------------------------------------
-// Station 3: the HYGINITY dispenser – an estimate, then what sets Satino apart
+// Station 3: the HYGINITY dispenser – pull the paper towel: the question is printed on it; pull again: what sets Satino apart
 // ----------------------------------------------------------------------
-async function hygEnter(fly, review = false) {
-  await fly; mode = 'close'; closeClick = null; closeHover = null;
-  hint(T.M2_HYG_Q, T.M2_HYG_HINT);
-  const card = el('div', 'rulescard m2hyg'); card.append(el('h3', null, T.M2_HYG_Q));
-  const opts = el('div', 'm2opts'); card.append(opts); closeUI.append(card);
-  gsap.fromTo(card, { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power2.out', clearProps: 'opacity,transform' });
-  let locked = !review;
-  const back = () => { stopNarration(); note(null); done.add('hyginity'); leaveObject('hyginity'); };
-  const btns = [1, 2, 3].map((k) => {
-    const b = el('button', 'chip', T['M2_HYG_O' + k]); opts.append(b);
-    b.onclick = async () => {
-      if (locked) return; locked = true;
-      btns.forEach((x, j) => { x.disabled = true; if (j === 1) x.classList.add('ok'); else if (x === b) x.classList.add('bad'); });
-      const res = el('p', 'm2res', T.M2_HYG_RES); const fh = el('h3', null, T.M2_HYG_F_H); const ul = el('ul'); for (const f of [1, 2, 3]) ul.append(el('li', null, T['M2_HYG_F' + f]));
-      card.append(res, fh, ul);
-      gsap.fromTo([res, fh, ...ul.children], { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: review ? 0.1 : 1.6, duration: 0.45, clearProps: 'opacity,transform' });
-      if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the English name of "Bundespreis Ecodesign" (here: German Federal Ecodesign Award).');
-      if (!review) await narrate('M2_HYG_02');
-      actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+function makeTowel(onPulled) { // a paper towel hanging from the dispenser slot: drag it down (or click it) to pull it out
+  const [cx, top] = toStage(bv(0.21, 1.08, 1.39)), [lx] = toStage(bv(0.21, 0.87, 1.39)), [rx] = toStage(bv(0.21, 1.29, 1.39));
+  const w = Math.abs(rx - lx), full = Math.min(1050 - top, 560), tab = 64;
+  const t = el('div', 'm2towel'); Object.assign(t.style, { left: cx - w / 2 + 'px', top: top + 'px', width: w + 'px', height: tab + 'px' });
+  const inner = el('div', 'm2towelin'); t.append(inner); const grip = el('div', 'm2grip'); t.append(grip);
+  closeUI.append(t);
+  gsap.fromTo(t, { height: 0 }, { height: tab, duration: 0.6, ease: 'power2.out' });
+  let pulled = false, y0 = 0, h0 = tab, drag = false;
+  const finish = () => {
+    if (pulled) return; pulled = true; t.classList.add('out'); grip.remove();
+    gsap.to(t, { height: full, duration: 0.55, ease: 'power3.out', onComplete: () => onPulled(t, inner) });
+  };
+  t.onpointerdown = (e) => {
+    if (pulled) return; e.preventDefault(); y0 = e.clientY; h0 = t.offsetHeight; drag = false;
+    const move = (ev) => { const dy = (ev.clientY - y0) / SCALE; if (Math.abs(dy) > 5) drag = true; t.style.height = Math.max(tab, Math.min(full, h0 + dy)) + 'px'; };
+    const up = (ev) => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+      const dy = (ev.clientY - y0) / SCALE;
+      if (!drag || dy > 110) finish(); else gsap.to(t, { height: tab, duration: 0.45, ease: 'elastic.out(1, 0.5)' });
     };
-    return b;
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  };
+  return t;
+}
+function tearTowel(t) { return new Promise((res) => gsap.to(t, { y: 700, rotation: 7, opacity: 0, duration: 0.9, ease: 'power2.in', onComplete: () => { t.remove(); res(); } })); }
+async function hygEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
+  if (NC.HYG_towel) NC.HYG_towel.visible = false; // the HTML towel takes its place
+  hint(T.M2_HYG_TITLE, T.M2_HYG_PULL);
+  const back = () => { stopNarration(); note(null); if (NC.HYG_towel) NC.HYG_towel.visible = true; done.add('hyginity'); leaveObject('hyginity'); };
+  if (review) actions([{ label: T.UI_BACK, onClick: back }]);
+  if (!review) narrate('M2_HYG_01');
+  makeTowel((t, inner) => { // first towel: the estimate
+    hint(T.M2_HYG_TITLE, T.M2_HYG_HINT);
+    inner.append(el('p', 'm2tq', T.M2_HYG_Q));
+    const opts = [1, 2, 3].map((k) => { const b = el('button', 'm2topt', T['M2_HYG_O' + k]); inner.append(b); return b; });
+    gsap.fromTo(inner.children, { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: 0.12, duration: 0.4 });
+    let answered = false;
+    opts.forEach((b) => b.onclick = async () => {
+      if (answered) return; answered = true;
+      opts.forEach((x, j) => { x.disabled = true; if (j === 1) x.classList.add('ok'); else if (x === b) x.classList.add('bad'); });
+      const res = el('p', 'm2tres', T.M2_HYG_RES); inner.append(res); gsap.fromTo(res, { opacity: 0 }, { opacity: 1, duration: 0.5 });
+      if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the English name of "Bundespreis Ecodesign" (here: German Federal Ecodesign Award).');
+      const talk = review ? Promise.resolve() : narrate('M2_HYG_02');
+      await sleep(2600); await tearTowel(t);
+      hint(T.M2_HYG_TITLE, T.M2_HYG_PULL2);
+      makeTowel(async (t2, in2) => { // second towel: what sets Satino apart
+        in2.append(el('p', 'm2tq', T.M2_HYG_F_H));
+        for (const f of [1, 2, 3]) in2.append(el('p', 'm2tfact', T['M2_HYG_F' + f]));
+        gsap.fromTo(in2.children, { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: review ? 0.15 : 0.9, duration: 0.45 });
+        hint(T.M2_HYG_TITLE, T.M2_HYG_F_H);
+        await talk;
+        actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+      });
+    });
   });
-  if (review) { actions([{ label: T.UI_BACK, onClick: back }]); return; }
-  await narrate('M2_HYG_01'); locked = false;
 }
 
 // ----------------------------------------------------------------------
-// Station 4: the feedback terminal – knowledge check, four of seven terms
+// Station 4: the feedback terminal – zoom into the screen, swipe each card: right = pillar, left = not a pillar
 // ----------------------------------------------------------------------
 const TERM_OK = ['M2_TERM_O1', 'M2_TERM_O3', 'M2_TERM_O4', 'M2_TERM_O6'];
-const TQ = { sel: [] };
+const DECK = ['M2_TERM_O1', 'M2_TERM_O2', 'M2_TERM_O3', 'M2_TERM_O5', 'M2_TERM_O4', 'M2_TERM_O7', 'M2_TERM_O6'];
+const TQ = { i: 0 };
+PENDING_AUDIO.add('M2_TERM_01'); // new text (swipe cards), not recorded yet: subtitle for its reading time
+function termScreenRect() { // the terminal screen on the stage, in px
+  const s = NC.TERM_screen_print; s.updateWorldMatrix(true, false); const g = s.geometry; g.computeBoundingBox();
+  const b = g.boundingBox, xs = [], ys = [];
+  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const [px, py] = toStage(new V3(x, y, z).applyMatrix4(s.matrixWorld)); xs.push(px); ys.push(py); }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+function termView() { // straight onto the screen, which fills most of the stage
+  const s = NC.TERM_screen_print; custGltf.scene.updateMatrixWorld(true);
+  const c = new THREE.Box3().setFromObject(s).getCenter(new V3());
+  const n = new V3().fromBufferAttribute(s.geometry.attributes.normal, 0).transformDirection(s.matrixWorld).normalize();
+  return { target: c, dir: n, up: UP, dist: 24, fov: fovFor(0.43) };
+}
+function burst(host, x, y, color, n = 22) { // small particles flying out of the card
+  for (let k = 0; k < n; k++) {
+    const p = el('i', 'm2spark'); p.style.background = k % 3 ? color : PINK; Object.assign(p.style, { left: x + 'px', top: y + 'px' }); host.append(p);
+    const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 220;
+    gsap.fromTo(p, { x: 0, y: 0, scale: 1, opacity: 1 }, { x: Math.cos(a) * d, y: Math.sin(a) * d, scale: 0.2, opacity: 0, duration: 0.8 + Math.random() * 0.5, ease: 'power3.out', onComplete: () => p.remove() });
+  }
+}
 async function termEnter(fly, review = false) {
-  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  await fly; mode = 'close'; closeClick = null; closeHover = null; TQ.i = 0;
   hint(T.M2_TERM_Q, T.M2_TERM_HINT);
-  const panel = el('div', 'm2term'); panel.append(el('h3', null, T.M2_TERM_Q));
-  const grid = el('div', 'm2grid'); panel.append(grid); closeUI.append(panel);
-  gsap.fromTo(panel, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'power2.out', clearProps: 'opacity,transform' });
-  let locked = true;
-  const ids = [1, 2, 3, 4, 5, 6, 7].map((i) => 'M2_TERM_O' + i), btn = {};
-  const refresh = () => { for (const id of ids) btn[id].classList.toggle('sel', TQ.sel.includes(id)); actions([{ label: T.M2_TERM_BTN, disabled: TQ.sel.length !== 4, onClick: check }]); };
-  for (const id of ids) {
-    const b = el('button', 'chip', T[id]); btn[id] = b; grid.append(b);
-    b.onclick = () => {
-      if (locked) return; const i = TQ.sel.indexOf(id);
-      if (i >= 0) TQ.sel.splice(i, 1); else if (TQ.sel.length < 4) TQ.sel.push(id); else return;
-      for (const k of ids) btn[k].classList.remove('bad'); feedback(null); refresh();
+  const [x0, y0, x1, y1] = termScreenRect();
+  const scr = el('div', 'm2screen'); Object.assign(scr.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
+  const head = el('div', 'm2shead'); head.append(el('b', null, T.M2_TERM_SCREEN));
+  const dots = el('div', 'm2dots'); const dotEls = DECK.map(() => { const d = el('i'); dots.append(d); return d; }); head.append(dots);
+  const q = el('p', 'm2sq', T.M2_TERM_ASK);
+  const deck = el('div', 'm2deck'); const lblL = el('div', 'm2side l', T.M2_TERM_NOLBL), lblR = el('div', 'm2side r', T.M2_TERM_YESLBL);
+  const why = el('p', 'm2why');
+  const btns = el('div', 'm2sbtns'); const bNo = el('button', 'm2round no'), bYes = el('button', 'm2round yes'); bNo.innerHTML = '&#10005;'; bYes.innerHTML = '&#10003;';
+  bNo.setAttribute('aria-label', T.M2_TERM_NOLBL); bYes.setAttribute('aria-label', T.M2_TERM_YESLBL); btns.append(bNo, bYes);
+  scr.append(head, q, deck, lblL, lblR, why, btns); closeUI.append(scr);
+  gsap.fromTo(scr, { opacity: 0 }, { opacity: 1, duration: 0.5 });
+  let card = null, locked = true;
+  const back = () => { stopNarration(); feedback(null); done.add('terminal'); leaveObject('terminal'); };
+  if (review) actions([{ label: T.UI_BACK, onClick: back }]);
+  function newCard() {
+    const id = DECK[TQ.i]; card = el('div', 'm2card'); card.dataset.id = id;
+    card.append(el('span', null, T[id]), el('em', 'stamp yes', T.M2_TERM_YESLBL), el('em', 'stamp no', T.M2_TERM_NOLBL));
+    deck.append(card); dotEls.forEach((d, k) => d.classList.toggle('now', k === TQ.i));
+    gsap.fromTo(card, { scale: 0.8, opacity: 0, y: 30 }, { scale: 1, opacity: 1, y: 0, duration: 0.45, ease: 'back.out(1.6)' });
+    card.onpointerdown = (e) => {
+      if (locked) return; e.preventDefault(); const sx0 = e.clientX; let dx = 0;
+      const tilt = (v) => { card.style.transform = `translateX(${v}px) rotate(${v * 0.05}deg)`; card.querySelector('.yes').style.opacity = Math.max(0, Math.min(1, v / 120)); card.querySelector('.no').style.opacity = Math.max(0, Math.min(1, -v / 120)); };
+      const move = (ev) => { dx = (ev.clientX - sx0) / SCALE; tilt(dx); };
+      const up = () => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+        if (Math.abs(dx) > 110) decide(dx > 0, dx);
+        else gsap.to({ v: dx }, { v: 0, duration: 0.45, ease: 'elastic.out(1, 0.5)', onUpdate() { tilt(this.targets()[0].v); } });
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
     };
   }
-  const back = () => { stopNarration(); feedback(null); done.add('terminal'); leaveObject('terminal'); };
-  async function check() {
-    const wrong = TQ.sel.filter((id) => !TERM_OK.includes(id));
-    if (!wrong.length) {
-      locked = true; actions([]);
-      for (const id of ids) { btn[id].disabled = true; btn[id].classList.toggle('ok', TERM_OK.includes(id)); btn[id].classList.remove('sel'); }
-      feedback(T.UI_CORRECT, [T.M2_TERM_OK], 'ok'); await Promise.all([sleep(1800), narrate('M2_TERM_02')]); feedback(null);
-      back(); return;
+  async function decide(right, from = 0) {
+    if (locked || !card) return; locked = true;
+    const id = card.dataset.id, ok = right === TERM_OK.includes(id), c = card;
+    const rect = c.getBoundingClientRect(), sr = scr.getBoundingClientRect();
+    const cx = (rect.left + rect.width / 2 - sr.left) / SCALE, cy = (rect.top + rect.height / 2 - sr.top) / SCALE;
+    if (ok) {
+      why.textContent = ''; dotEls[TQ.i].classList.add('ok'); burst(scr, cx, cy, right ? '#2e8b57' : '#9aa0a6');
+      c.querySelector(right ? '.yes' : '.no').style.opacity = 1;
+      await new Promise((res) => gsap.fromTo(c, { x: from }, { x: right ? 900 : -900, rotation: right ? 28 : -28, opacity: 0, duration: 0.55, ease: 'power2.in', onComplete: res }));
+      c.remove(); card = null; TQ.i++;
+      if (TQ.i < DECK.length) { newCard(); locked = false; } else finish();
+    } else {
+      why.textContent = TERM_OK.includes(id) ? T.M2_TERM_FBP.replace('{t}', T[id]) : T['M2_TERM_FB' + id.slice(-1)];
+      gsap.fromTo(why, { opacity: 0 }, { opacity: 1, duration: 0.3 });
+      c.classList.add('wrong'); dotEls[TQ.i].classList.add('bad');
+      await new Promise((res) => gsap.timeline({ onComplete: res }).fromTo(c, { x: from }, { x: 0, rotation: 0, duration: 0.25, ease: 'power2.out' })
+        .to(c, { x: -14, duration: 0.06 }).to(c, { x: 14, duration: 0.06, repeat: 3, yoyo: true }).to(c, { x: 0, duration: 0.06 }));
+      c.style.transform = ''; c.querySelectorAll('.stamp').forEach((s) => s.style.opacity = 0);
+      await sleep(400); c.classList.remove('wrong'); dotEls[TQ.i].classList.remove('bad'); locked = false;
     }
-    for (const id of wrong) btn[id].classList.add('bad');
-    feedback(T.M2_TERM_BAD, wrong.map((id) => T['M2_TERM_FB' + id.slice(-1)]), 'bad');
-    TQ.sel = TQ.sel.filter((id) => !wrong.includes(id)); actions([{ label: T.M2_TERM_BTN, disabled: true, onClick: check }]);
-    for (const id of ids) btn[id].classList.toggle('sel', TQ.sel.includes(id));
   }
-  if (review) { locked = false; refresh(); actions([{ label: T.UI_BACK, ghost: true, onClick: back }, { label: T.M2_TERM_BTN, disabled: true, onClick: check }]); return; }
-  refresh(); await narrate('M2_TERM_01'); locked = false;
+  async function finish() { // the screen thanks the visitor and shows the four pillars
+    q.remove(); deck.remove(); lblL.remove(); lblR.remove(); btns.remove(); why.remove();
+    const ty = el('div', 'm2thanks'); ty.append(el('h3', null, T.M2_TERM_THANKS), el('p', null, T.M2_TERM_OK));
+    const row = el('div', 'm2tpill'); for (const id of TERM_OK) row.append(el('span', null, T[id])); ty.append(row); scr.append(ty);
+    gsap.fromTo(ty, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(1.6)' });
+    gsap.fromTo(row.children, { opacity: 0, y: 12 }, { opacity: 1, y: 0, stagger: 0.15, delay: 0.3, duration: 0.4 });
+    const sr = scr.getBoundingClientRect(); for (const fx of [0.25, 0.5, 0.75]) burst(scr, sr.width / SCALE * fx, sr.height / SCALE * 0.35, '#2e8b57', 16);
+    if (!review) await narrate('M2_TERM_02'); else await sleep(1500);
+    actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+  }
+  bNo.onclick = () => decide(false); bYes.onclick = () => decide(true);
+  newCard();
+  if (!review) await narrate('M2_TERM_01');
+  locked = false;
 }
 
 // closing of the room: the four pillars once more, then the door to the next room opens
@@ -2119,7 +2207,8 @@ function resetStation(k) {
   if (k === 'postcards') { CARD.sel = []; CARD.sent = false; }
   if (k === 'pillars') { PIL.opened = new Set(); PIL.closed = false; PIL.tok++; }
   if (k === 'case') { CS.placed = [null, null, null, null]; CS.sel = null; EXB_KEYS.forEach((_, i) => liftExhibit(i, false)); }
-  if (k === 'terminal') TQ.sel = [];
+  if (k === 'terminal') TQ.i = 0;
+  if (k === 'hyginity' && NC.HYG_towel) NC.HYG_towel.visible = true;
 }
 if (REVIEW_MODE) {
   for (const k in ROOMS) { ROOMS[k].unlocked = true; ROOMS[k].doorOpen = true; }
