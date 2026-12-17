@@ -1874,8 +1874,6 @@ ROOMS.archive.root = roomGltf.scene;
 SLOT_ROOM[2] = 'customer';
 ROOM_MESHES.customer = meshesOf([custGltf.scene, doorLightC]);
 
-const m2Pending = ['M2_ROOM_01', 'M2_PIL_01', 'M2_PIL_N1', 'M2_PIL_N2', 'M2_PIL_N3', 'M2_PIL_N4', 'M2_PIL_02', 'M2_CASE_01', 'M2_CASE_02', 'M2_HYG_01', 'M2_HYG_02', 'M2_TERM_01', 'M2_END_01'];
-for (const id of m2Pending) PENDING_AUDIO.add(id); // not recorded yet: subtitles for their reading time
 
 // ----------------------------------------------------------------------
 // Station 1: the four pillars – click each column, its name and meaning appear
