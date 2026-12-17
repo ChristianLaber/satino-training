@@ -895,7 +895,7 @@ async function leaveObject(k, prep) {
   await Promise.all([flyTo(R.view, 1.4), prep ? prep() : null]);
   clearCloseUI();
   mode = 'room'; updateRing(); updateProgress();
-  if (!REVIEW_MODE && !nextObj() && !R.endStarted) { R.endStarted = true; R.allDone(); }
+  if (!R.endStarted && ORDER.every((o) => done.has(o))) { R.endStarted = true; R.endSeen = true; R.allDone(); }
 }
 
 // ======================================================================
@@ -1824,7 +1824,13 @@ custGltf.scene.traverse((o) => {
   if (n.startsWith('EXB_')) { // the exhibits move (station 2): lit live
     o.material = m.clone(); o.material.envMap = env; o.material.envMapIntensity = 0.8; o.material.color.multiply(COOL);
     if (n === 'EXB_cert_print') { o.material = new THREE.MeshStandardMaterial({ map: certTex, roughness: 0.8 }); }
-    if (n === 'EXB_award_crystal') { o.material.transparent = true; o.material.opacity = 0.88; o.material.roughness = 0.08; o.material.envMapIntensity = 1.6; }
+    if (n === 'EXB_award_crystal') { // the Red Dot trophy: a glossy red sphere on the black base
+      custGltf.scene.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new V3()), r = 0.062;
+      o.geometry = new THREE.SphereGeometry(r, 48, 32); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
+      o.parent.updateMatrixWorld(true); const bn = custGltf.scene.getObjectByName('EXB_award_base'), base = bn ? new THREE.Box3().setFromObject(bn) : b;
+      o.position.copy(o.parent.worldToLocal(new V3(c.x, base.max.y + r * 0.92, c.z)));
+      o.material = new THREE.MeshPhysicalMaterial({ color: '#a8000f', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, envMap: env, envMapIntensity: 0.55 });
+    }
     o.castShadow = true; return;
   }
   if (!o.geometry.attributes.uv1) return;
@@ -1878,7 +1884,7 @@ ROOM_MESHES.customer = meshesOf([custGltf.scene, doorLightC]);
 // ----------------------------------------------------------------------
 // Station 1: the four pillars – click each column, its name and meaning appear
 // ----------------------------------------------------------------------
-const PIL = { opened: new Set() };
+const PIL = { opened: new Set(), tok: 0 };
 async function pillarsEnter(fly, review = false) {
   await fly; mode = 'close'; closeClick = null; closeHover = null;
   const count = () => T.M2_PIL_COUNT.replace('{n}', String(PIL.opened.size));
@@ -1896,9 +1902,11 @@ async function pillarsEnter(fly, review = false) {
       b.classList.add('open');
       card.innerHTML = ''; card.append(el('h3', null, T['M2_PIL_NAME' + (i + 1)]), el('p', null, T['M2_PIL_TEXT' + (i + 1)])); card.style.display = '';
       gsap.fromTo(card, { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.4, ease: 'power2.out', clearProps: 'opacity,transform' });
-      const first = !PIL.opened.has(i); PIL.opened.add(i); if (!review) hint(T.M2_PIL_Q, count());
+      PIL.opened.add(i); if (!review) hint(T.M2_PIL_Q, count());
+      const tok = ++PIL.tok; // a newer click stops this narration: then only the newer click goes on
       await narrate('M2_PIL_N' + (i + 1));
-      if (!review && first && PIL.opened.size === 4) { locked = true; await narrate('M2_PIL_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]); locked = false; }
+      if (tok !== PIL.tok) return;
+      if (!review && PIL.opened.size === 4 && !PIL.closed) { PIL.closed = true; locked = true; await narrate('M2_PIL_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]); locked = false; }
     };
     return b;
   });
@@ -2109,7 +2117,7 @@ function resetStation(k) {
   if (k === 'wall') { WALL.sel = []; WALL.locked = true; WALL.signLocked = true; neonState.end = 0; drawPlaque(0); }
   if (k === 'typewriter') { TWX.slots = [null, null, null, null, null]; TWX.tries = 0; TWX.sel = null; TWX.locked = true; TWX.solved = false; }
   if (k === 'postcards') { CARD.sel = []; CARD.sent = false; }
-  if (k === 'pillars') PIL.opened = new Set();
+  if (k === 'pillars') { PIL.opened = new Set(); PIL.closed = false; PIL.tok++; }
   if (k === 'case') { CS.placed = [null, null, null, null]; CS.sel = null; EXB_KEYS.forEach((_, i) => liftExhibit(i, false)); }
   if (k === 'terminal') TQ.sel = [];
 }
