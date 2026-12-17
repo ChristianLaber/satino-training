@@ -1096,8 +1096,8 @@ function feedback(title, lines = [], kind = '') { // short feedback card above t
   if (title && stale()) return;
   closeUI.querySelector('.fbcard')?.remove(); clearTimeout(fbTimer);
   if (!title) return;
-  const side = closeUI.dataset.fb === 'side';
-  const c = el('div', 'fbcard ' + kind + (side ? ' side' : '')); c.append(el('b', null, title)); for (const l of lines) c.append(el('p', null, l));
+  const side = closeUI.dataset.fb === 'side', top = closeUI.dataset.fb === 'top';
+  const c = el('div', 'fbcard ' + kind + (side ? ' side' : '') + (top ? ' top' : '')); c.append(el('b', null, title)); for (const l of lines) c.append(el('p', null, l));
   closeUI.append(c); gsap.fromTo(c, { opacity: 0, y: 12, xPercent: side ? 0 : -50 }, { opacity: 1, y: 0, xPercent: side ? 0 : -50, duration: 0.35, ease: 'power2.out' });
 }
 function clearCloseUI() { closeUI.innerHTML = ''; delete closeUI.dataset.fb; clearTimeout(fbTimer); }
@@ -1853,7 +1853,7 @@ const EXB_X = [3.17, 3.95, 4.75, 5.55]; // the four exhibits (Blender x, at the 
 const EXB_KEYS = ['EXB_award', 'EXB_bale', 'EXB_cert', 'EXB_disp'];
 const fovFor = (vh, d = 24) => deg(2 * Math.atan(vh / 2 / d));
 const pillarsView = () => ({ target: bv(PIL_X, 3.55, 1.5), dir: new V3(1, 0.2, 0.1).normalize(), up: UP, dist: 24, fov: fovFor(3.5) });
-const caseView = () => ({ target: bv(4.36, 5.6, 1.12), dir: new V3(0, 0.32, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.95) });
+const caseView = () => ({ target: bv(4.36, 5.6, 0.96), dir: new V3(0, 0.32, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.95) });
 const hygView = () => ({ target: bv(0.2, 1.62, 1.58), dir: new V3(1, 0.14, 0.08).normalize(), up: UP, dist: 24, fov: fovFor(1.25) });
 const termView = () => ({ target: bv(4.05, 0.62, 1.05), dir: new V3(0.5, 0.5, 0.7).normalize(), up: UP, dist: 24, fov: fovFor(1.7) });
 Object.assign(OBJ, {
@@ -1916,32 +1916,62 @@ const CS = { placed: [null, null, null, null], sel: null };
 const EXB_Y0 = {};
 function liftExhibit(i, up) { const g = NC[EXB_KEYS[i]]; if (EXB_Y0[i] === undefined) EXB_Y0[i] = g.position.y; gsap.to(g.position, { y: EXB_Y0[i] + (up ? 0.035 : 0), duration: 0.5, ease: 'power2.out' }); }
 async function caseEnter(fly, review = false) {
-  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top';
   hint(T.M2_CASE_Q, T.M2_CASE_HINT);
-  let locked = true;
-  const cards = EXB_X.map((x, i) => {
-    const c = el('button', 'm2ex'); c.append(el('span', null, T['M2_CASE_E' + (i + 1)]), el('b'));
-    const [sx, sy] = toStage(bv(x, 5.73, 1.04)); Object.assign(c.style, { left: sx + 'px', top: sy + 'px' }); closeUI.append(c);
-    c.onclick = () => { if (locked || CS.placed[i] !== null) return; CS.sel = i; cards.forEach((k, j) => k.classList.toggle('sel', j === i)); feedback(null); };
-    return c;
+  let locked = true, sel = null;
+  const sx = (x) => (x - stage.getBoundingClientRect().left) / SCALE, sy = (y) => (y - stage.getBoundingClientRect().top) / SCALE;
+  const cards = EXB_X.map((x, i) => { // what the exhibit shows
+    const c = el('div', 'm2ex'); if (i === 0) c.append(el('i', 'm2reddot', 'red dot')); c.append(el('span', null, T['M2_CASE_E' + (i + 1)]));
+    const [px, py] = toStage(bv(x, 5.73, 1.04)); Object.assign(c.style, { left: px + 'px', top: py + 'px' }); closeUI.append(c); return c;
   });
-  const row = el('div', 'chiprow m2pillars'); Object.assign(row.style, { left: '960px', top: '150px' }); closeUI.append(row);
-  [1, 2, 3, 4].forEach((p) => {
-    const b = el('button', 'chip', T['M2_PIL_NAME' + p]); row.append(b);
-    b.onclick = async () => {
-      if (locked || CS.sel === null) return;
-      const i = CS.sel;
-      if (CASE_OK[i] === p - 1) {
-        CS.placed[i] = p - 1; CS.sel = null; cards[i].classList.remove('sel'); cards[i].classList.add('ok'); cards[i].lastChild.textContent = T['M2_PIL_NAME' + p];
-        liftExhibit(i, true); feedback(T.UI_CORRECT, [T['M2_CASE_OK' + (i + 1)]], 'ok');
-        if (CS.placed.every((v) => v !== null)) { locked = true; await sleep(1800); feedback(null); if (!review) await narrate('M2_CASE_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]); }
-      } else {
-        feedback(T.UI_NOT_QUITE, [T.M2_CASE_NO], 'bad');
-        gsap.fromTo(cards[i], { x: -8 }, { x: 0, duration: 0.4, ease: 'elastic.out(1, 0.3)', clearProps: 'transform' });
+  const zones = EXB_X.map((x, i) => { // the empty place for the new plaque, under the plaque that is already there
+    const z = el('div', 'm2drop'); z.dataset.i = i;
+    const [px, py] = toStage(bv(x, 5.49, 0.64)); Object.assign(z.style, { left: px + 'px', top: py + 'px' }); closeUI.append(z);
+    z.onclick = () => { if (!locked && sel !== null) place(sel, i); };
+    return z;
+  });
+  const row = el('div', 'chiprow m2pillars'); Object.assign(row.style, { left: '960px', top: '790px' }); closeUI.append(row);
+  const chips = [1, 2, 3, 4].map((p) => { const b = el('button', 'chip', T['M2_PIL_NAME' + p]); b.dataset.p = p - 1; row.append(b); return b; });
+  async function place(p, i) {
+    if (CS.placed[i] !== null) return;
+    chips.forEach((c) => c.classList.remove('sel')); sel = null;
+    if (CASE_OK[i] === p) {
+      CS.placed[i] = p; chips[p].classList.add('used'); chips[p].disabled = true;
+      const z = zones[i]; z.className = 'm2drop m2plaque'; z.textContent = T['M2_PIL_NAME' + (p + 1)];
+      gsap.fromTo(z, { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(2)', clearProps: 'transform,opacity' });
+      cards[i].classList.add('ok'); liftExhibit(i, true); feedback(T.UI_CORRECT, [T['M2_CASE_OK' + (i + 1)]], 'ok');
+      if (CS.placed.every((v) => v !== null)) {
+        locked = true; gsap.to(row, { opacity: 0, duration: 0.4 }); await sleep(1800); feedback(null);
+        if (!review) await narrate('M2_CASE_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]);
       }
+    } else {
+      feedback(T.UI_NOT_QUITE, [T.M2_CASE_NO], 'bad');
+      gsap.fromTo(zones[i], { x: -8 }, { x: 0, duration: 0.45, ease: 'elastic.out(1, 0.3)', clearProps: 'transform' });
+    }
+  }
+  for (const b of chips) {
+    const p = +b.dataset.p;
+    b.onpointerdown = (e) => { // drag the pillar name under its exhibit, or tap it and then the place
+      if (locked || b.disabled) return; e.preventDefault();
+      const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
+      const move = (ev) => {
+        if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { ghost = b.cloneNode(true); ghost.classList.add('dragghost', 'm2ghost'); ghost.classList.remove('sel'); closeUI.append(ghost); b.style.opacity = '0.35'; }
+        if (!ghost) return; ghost.style.left = sx(ev.clientX) + 'px'; ghost.style.top = sy(ev.clientY) + 'px';
+        ghost.style.display = 'none'; const t = document.elementFromPoint(ev.clientX, ev.clientY); ghost.style.display = '';
+        let z = t && t.closest ? t.closest('.m2drop') : null; if (z && z.classList.contains('m2plaque')) z = null;
+        if (over && over !== z) over.classList.remove('over'); over = z; if (z) z.classList.add('over');
+      };
+      const up = () => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up); b.style.opacity = '';
+        if (ghost) {
+          if (over) { over.classList.remove('over'); ghost.remove(); place(p, +over.dataset.i); }
+          else { gsap.to(ghost, { opacity: 0, duration: 0.25, onComplete: () => ghost.remove() }); }
+        } else { sel = sel === p ? null : p; chips.forEach((c, k) => c.classList.toggle('sel', sel === k)); feedback(null); }
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
     };
-  });
-  gsap.fromTo([...cards, row], { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.1, duration: 0.4, clearProps: 'opacity,transform' });
+  }
+  gsap.fromTo([...cards, ...zones, row], { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.08, duration: 0.4, clearProps: 'opacity,transform' });
   const back = () => { stopNarration(); feedback(null); done.add('case'); leaveObject('case'); };
   if (review) { actions([{ label: T.UI_BACK, onClick: back }]); locked = false; return; }
   await narrate('M2_CASE_01'); locked = false;
@@ -1980,7 +2010,6 @@ async function hygEnter(fly, review = false) {
 // Station 4: the feedback terminal – knowledge check, four of seven terms
 // ----------------------------------------------------------------------
 const TERM_OK = ['M2_TERM_O1', 'M2_TERM_O3', 'M2_TERM_O4', 'M2_TERM_O6'];
-PENDING_AUDIO.add('M2_TERM_02'); // not recorded yet: subtitle for its reading time
 const TQ = { sel: [] };
 async function termEnter(fly, review = false) {
   await fly; mode = 'close'; closeClick = null; closeHover = null;
