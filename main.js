@@ -1860,7 +1860,7 @@ const EXB_KEYS = ['EXB_award', 'EXB_bale', 'EXB_cert', 'EXB_disp'];
 const fovFor = (vh, d = 24) => deg(2 * Math.atan(vh / 2 / d));
 const pillarsView = () => ({ target: bv(PIL_X, 3.55, 1.5), dir: new V3(1, 0.2, 0.1).normalize(), up: UP, dist: 24, fov: fovFor(3.5) });
 const caseView = () => ({ target: bv(4.36, 5.6, 0.96), dir: new V3(0, 0.32, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.95) });
-const hygView = () => ({ target: bv(0.2, 1.08, 1.39), dir: new V3(1, 0.1, 0.06).normalize(), up: UP, dist: 24, fov: fovFor(1.5) });
+const hygView = () => ({ target: bv(0.2, 1.08, 1.43), dir: new V3(1, 0, 0), up: UP, dist: 24, fov: fovFor(1.15) });
 Object.assign(OBJ, {
   pillars: { spot: bv(5.0, 3.4, 0), yaw: -Math.PI / 2, meshes: custMeshes(['PIL_']), glow: custMeshes(['PIL_col_']), view: pillarsView, enter: pillarsEnter, review: (fly) => pillarsEnter(fly, true), hide: () => charMeshes() },
   case: { spot: bv(4.4, 4.95, 0), yaw: Math.PI, meshes: custMeshes(['CASE_', 'EXB_']), glow: custMeshes(['CASE_body', 'CASE_top']), view: caseView, enter: caseEnter, review: (fly) => caseEnter(fly, true), hide: () => [...charMeshes(), ...custMeshes(['PIL_'])] },
@@ -1987,75 +1987,119 @@ async function caseEnter(fly, review = false) {
 // ----------------------------------------------------------------------
 // Station 3: the HYGINITY dispenser – pull the paper towel: the question is printed on it; pull again: what sets Satino apart
 // ----------------------------------------------------------------------
-const PAPER_TEX = (() => { // embossed paper towel: fine grain, quilted emboss, the folds it had inside the dispenser
-  const c = document.createElement('canvas'); c.width = 320; c.height = 760; const g = c.getContext('2d');
+// the paper towel is a real 3D sheet: it hangs out of the dispenser slot, is pulled down out of the housing and bends a little towards the viewer
+const TWL = { W: 0.29, L: 0.5, x: 0.13, y: 1.08, z: 1.395, CW: 600 }; // Blender: slot centre and sheet size
+TWL.CH = Math.round(TWL.CW * TWL.L / TWL.W);
+const TWS = { items: [], off: null, hand: null };
+function paperCanvas() { // embossed paper towel: fine grain, quilted emboss, the folds it had inside the dispenser
+  const c = document.createElement('canvas'); c.width = TWL.CW; c.height = TWL.CH; const g = c.getContext('2d');
   g.fillStyle = '#f8f5ef'; g.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < 14000; i++) { g.fillStyle = (i & 1) ? 'rgba(120,100,70,0.05)' : 'rgba(255,255,255,0.55)'; g.fillRect((i * 733) % c.width, (i * 1907) % c.height, 2, 2); }
-  for (let y = 0; y < c.height; y += 14) for (let x = (y / 14) % 2 ? 7 : 0; x < c.width; x += 14) { g.fillStyle = 'rgba(140,120,90,0.09)'; g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.arc(x - 0.8, y - 0.8, 1.2, 0, 7); g.fill(); }
-  for (const f of [0.34, 0.67]) { const y = c.height * f, gr = g.createLinearGradient(0, y - 22, 0, y + 22); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.48, 'rgba(90,70,40,0.10)'); gr.addColorStop(0.52, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, y - 22, c.width, 44); }
-  const sg = g.createLinearGradient(0, 0, c.width, 0); sg.addColorStop(0, 'rgba(90,70,40,0.10)'); sg.addColorStop(0.12, 'rgba(0,0,0,0)'); sg.addColorStop(0.88, 'rgba(0,0,0,0)'); sg.addColorStop(1, 'rgba(90,70,40,0.12)'); g.fillStyle = sg; g.fillRect(0, 0, c.width, c.height);
-  return c.toDataURL('image/png');
-})();
-const HAND_SVG = '<svg viewBox="0 0 64 64" width="64" height="64"><path d="M26 30V10a5 5 0 0 1 10 0v16l12 3a6 6 0 0 1 4.5 7l-3 15a8 8 0 0 1-8 6H31a8 8 0 0 1-6.3-3L13 39a4.5 4.5 0 0 1 6.6-6.1z" fill="#ffffff" stroke="#1d1d1b" stroke-width="3" stroke-linejoin="round"/></svg>';
-function makeTowel(onPulled) { // a paper towel coming out of the dispenser slot: the sheet itself slides down while it is pulled
-  const [cx, top] = toStage(bv(0.21, 1.08, 1.395)), [lx] = toStage(bv(0.21, 0.87, 1.395)), [rx] = toStage(bv(0.21, 1.29, 1.395));
-  const w = Math.abs(rx - lx), full = Math.min(1050 - top, 560), tab = 70;
-  const win = el('div', 'm2towel'); Object.assign(win.style, { left: cx - w / 2 + 'px', top: top + 'px', width: w + 'px', height: full + 40 + 'px' });
-  const paper = el('div', 'm2paper'); Object.assign(paper.style, { height: full + 'px', backgroundImage: `url(${PAPER_TEX})` });
-  const inner = el('div', 'm2towelin'); paper.append(inner); win.append(paper);
-  const hand = el('div', 'm2hand'); hand.innerHTML = HAND_SVG; Object.assign(hand.style, { left: cx + w / 2 - 10 + 'px', top: top + tab - 30 + 'px' });
-  closeUI.append(win, hand);
-  let pull = 0, pulled = false; const set = (v) => { pull = v; paper.style.transform = `translateY(${v - full}px)`; };
-  set(0); gsap.to({ v: 0 }, { v: tab, duration: 0.7, ease: 'power2.out', onUpdate() { set(this.targets()[0].v); } });
-  const finish = () => {
-    if (pulled) return; pulled = true; hand.remove(); win.classList.add('out');
-    gsap.to({ v: pull }, { v: full, duration: 0.6, ease: 'power3.out', onUpdate() { set(this.targets()[0].v); }, onComplete: () => onPulled(win, inner) });
-  };
-  paper.onpointerdown = (e) => {
-    if (pulled) return; e.preventDefault(); const y0 = e.clientY, p0 = pull; let drag = false; hand.style.opacity = 0;
-    const move = (ev) => { const dy = (ev.clientY - y0) / SCALE; if (Math.abs(dy) > 5) drag = true; set(Math.max(tab, Math.min(full, p0 + dy))); };
-    const up = (ev) => {
-      removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-      if (!drag || pull - tab > 110) finish(); else { hand.style.opacity = ''; gsap.to({ v: pull }, { v: tab, duration: 0.5, ease: 'elastic.out(1, 0.5)', onUpdate() { set(this.targets()[0].v); } }); }
-    };
-    addEventListener('pointermove', move); addEventListener('pointerup', up);
-  };
-  return win;
+  for (let i = 0; i < 26000; i++) { g.fillStyle = (i & 1) ? 'rgba(120,100,70,0.05)' : 'rgba(255,255,255,0.55)'; g.fillRect((i * 733) % c.width, (i * 1907) % c.height, 2, 2); }
+  for (let y = 0; y < c.height; y += 22) for (let x = (y / 22) % 2 ? 11 : 0; x < c.width; x += 22) { g.fillStyle = 'rgba(140,120,90,0.10)'; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.arc(x - 1, y - 1, 1.6, 0, 7); g.fill(); }
+  for (const f of [0.36, 0.7]) { const y = c.height * f, gr = g.createLinearGradient(0, y - 30, 0, y + 30); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.48, 'rgba(90,70,40,0.10)'); gr.addColorStop(0.52, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, y - 30, c.width, 60); }
+  g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.moveTo(0, c.height); // torn bottom edge, where it was cut from the next sheet
+  for (let x = 0; x <= c.width; x += 15) g.lineTo(x, c.height - 10 - ((x / 15) % 2 ? 9 : 0) - (Math.sin(x * 0.37) + 1) * 2);
+  g.lineTo(c.width, c.height); g.closePath(); g.fill(); g.globalCompositeOperation = 'source-over';
+  return c;
 }
-function tearTowel(win) { // the sheet tears off at the slot and drops away
-  const p = win.querySelector('.m2paper'); win.style.overflow = 'visible';
-  return new Promise((res) => gsap.to(p, { y: '+=720', rotation: 8, opacity: 0, duration: 0.9, ease: 'power2.in', onComplete: () => { win.remove(); res(); } }));
+function wrapText(g, text, x, y, maxW, lh) { const words = text.split(' '); let line = ''; for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { g.fillText(line, x, y); y += lh; line = w; } else line = t; } if (line) { g.fillText(line, x, y); y += lh; } return y; }
+function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and returns the clickable regions
+  const base = paperCanvas(), c = document.createElement('canvas'); c.width = base.width; c.height = base.height; const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO;
+  const t = { c, g, tex, regions: [], hover: null, pull: 0, pulled: false };
+  t.redraw = (state) => { g.clearRect(0, 0, c.width, c.height); g.drawImage(base, 0, 0); t.regions = draw(g, c.width, c.height, state || {}) || []; tex.needsUpdate = true; };
+  t.redraw();
+  const nx = 10, ny = 50, geo = new THREE.PlaneGeometry(TWL.W, TWL.L, nx, ny), uv = geo.attributes.uv;
+  t.mat = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5, roughness: 0.95, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, envMap: roomEnvC, envMapIntensity: 0.55 });
+  t.mesh = new THREE.Mesh(geo, t.mat); t.mesh.frustumCulled = false; scene.add(t.mesh);
+  t.set = (pull) => { // pull = how much of the sheet (m) is out of the slot
+    t.pull = pull; const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = uv.getX(i) - 0.5, v = uv.getY(i), w = u * TWL.W;
+      const z = TWL.z - pull + v * TWL.L; // world height of this point of the sheet
+      let x, zz = z;
+      if (z > TWL.z) { x = TWL.x - 0.03; zz = TWL.z + 0.004; } // still inside the housing
+      else { const d = TWL.z - z; x = TWL.x + 0.045 * d + 0.06 * d * d + 0.004 * Math.sin(w * 30 + d * 9); }
+      p.setXYZ(i, CX + x, zz, -(TWL.y + w * (1 - 0.03 * Math.min(1, (TWL.z - Math.min(z, TWL.z)) * 3))));
+    }
+    p.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+  };
+  t.set(0); TWS.items.push(t);
+  return t;
+}
+function towelHit(t) { const h = ray.intersectObject(t.mesh); return h.length && h[0].uv ? h[0].uv : null; }
+function towelRegion(t) { const uv = towelHit(t); if (!uv) return null; const x = uv.x * TWL.CW, y = (1 - uv.y) * TWL.CH; const r = t.regions.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h); return r ? r.id : null; }
+function removeTowels() { if (TWS.off) TWS.off(); TWS.off = null; TWS.hand?.remove(); TWS.hand = null; for (const t of TWS.items) { scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mat.dispose(); t.tex.dispose(); } TWS.items = []; }
+function pullTowel(t, onPulled) { // drag the sheet down (or click it): it comes out of the slot; a hand shows how
+  const tab = 0.07, full = TWL.L;
+  gsap.to({ v: 0 }, { v: tab, duration: 0.7, ease: 'power2.out', onUpdate() { t.set(this.targets()[0].v); } });
+  const [hx, hy] = toStage(bv(TWL.x + 0.02, TWL.y + TWL.W / 2 + 0.02, TWL.z - tab + 0.02));
+  const hand = el('div', 'm2hand'); hand.innerHTML = HAND_SVG; Object.assign(hand.style, { left: hx + 'px', top: hy - 30 + 'px' }); closeUI.append(hand); TWS.hand = hand;
+  const cvs = renderer.domElement; let drag = null;
+  const down = (e) => { if (t.pulled) return; setNdc(e); if (!towelHit(t)) return; e.preventDefault(); drag = { y0: e.clientY, p0: t.pull, moved: false }; hand.style.opacity = 0; };
+  const move = (e) => { if (!drag) { if (!t.pulled) { setNdc(e); cvs.style.cursor = towelHit(t) ? 'grab' : ''; } return; } const dy = (e.clientY - drag.y0) / SCALE; if (Math.abs(dy) > 5) drag.moved = true; t.set(Math.max(tab, Math.min(full, drag.p0 + dy / (1080 / 1.15)))); };
+  const up = () => {
+    if (!drag) return; const d = drag; drag = null;
+    if (!d.moved || t.pull - tab > 0.1) finish();
+    else { hand.style.opacity = ''; gsap.to({ v: t.pull }, { v: tab, duration: 0.5, ease: 'elastic.out(1, 0.5)', onUpdate() { t.set(this.targets()[0].v); } }); }
+  };
+  const finish = () => {
+    if (t.pulled) return; t.pulled = true; off(); hand.remove(); cvs.style.cursor = '';
+    gsap.to({ v: t.pull }, { v: full, duration: 0.6, ease: 'power3.out', onUpdate() { t.set(this.targets()[0].v); }, onComplete: () => onPulled() });
+  };
+  const off = () => { cvs.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  cvs.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); TWS.off = off;
+}
+function tearTowel3D(t) { // the sheet tears off at the slot and drops away
+  const m = t.mesh, st = { y: 0, r: 0, o: 1 }, p0 = m.position.clone();
+  return new Promise((res) => gsap.to(st, { y: -0.9, r: 0.25, o: 0, duration: 0.9, ease: 'power2.in', onUpdate: () => { m.position.set(p0.x, p0.y + st.y, p0.z); m.rotation.x = st.r; t.mat.opacity = st.o; }, onComplete: () => { scene.remove(m); res(); } }));
+}
+const HAND_SVG = '<svg viewBox="0 0 64 64" width="64" height="64"><path d="M26 30V10a5 5 0 0 1 10 0v16l12 3a6 6 0 0 1 4.5 7l-3 15a8 8 0 0 1-8 6H31a8 8 0 0 1-6.3-3L13 39a4.5 4.5 0 0 1 6.6-6.1z" fill="#ffffff" stroke="#1d1d1b" stroke-width="3" stroke-linejoin="round"/></svg>';
+function drawQuestion(g, w, h, st) { // first towel: question and the three estimates, printed on the paper
+  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 44px Nexa'; g.textBaseline = 'alphabetic';
+  let y = wrapText(g, T.M2_HYG_Q, pad, 92, w - pad * 2, 54) + 14; const regs = [];
+  [1, 2, 3].forEach((k) => {
+    const r = { id: k, x: pad, y, w: w - pad * 2, h: 96 }, ok = st.answered && k === 2, bad = st.answered && st.pick === k && k !== 2;
+    g.fillStyle = ok ? 'rgba(46,139,87,0.16)' : bad ? 'rgba(192,57,43,0.14)' : st.hover === k ? 'rgba(225,0,125,0.08)' : 'rgba(255,255,255,0.55)';
+    g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 16); g.fill();
+    g.setLineDash(ok || bad ? [] : [10, 8]); g.lineWidth = ok || bad || st.hover === k ? 7 : 5; g.strokeStyle = ok ? '#2e8b57' : bad ? '#c0392b' : st.hover === k ? PINK : '#a39684'; g.stroke(); g.setLineDash([]);
+    g.fillStyle = ok ? '#1f6b41' : bad ? '#a0302a' : '#1d1d1b'; g.font = '700 54px Nexa'; g.textAlign = 'center'; g.fillText(T['M2_HYG_O' + k], w / 2, r.y + 66); g.textAlign = 'left';
+    regs.push(r); y += r.h + 20;
+  });
+  if (st.answered) { g.fillStyle = '#3b3b3b'; g.font = '300 34px Nexa'; wrapText(g, T.M2_HYG_RES, pad, y + 26, w - pad * 2, 44); }
+  return st.answered ? [] : regs;
+}
+function drawFacts(g, w, h, st) { // second towel: what sets Satino apart
+  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 46px Nexa'; let y = wrapText(g, T.M2_HYG_F_H, pad, 96, w - pad * 2, 56) + 24;
+  for (let f = 1; f <= (st.n ?? 3); f++) { g.fillStyle = PINK; g.beginPath(); g.arc(pad + 10, y - 13, 10, 0, 7); g.fill(); g.fillStyle = '#2b2b2b'; g.font = '300 38px Nexa'; y = wrapText(g, T['M2_HYG_F' + f], pad + 36, y, w - pad * 2 - 36, 48) + 26; }
+  return [];
 }
 async function hygEnter(fly, review = false) {
   await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
-  if (NC.HYG_towel) NC.HYG_towel.visible = false; // the HTML towel takes its place
+  if (NC.HYG_towel) NC.HYG_towel.visible = false; // the real sheet takes its place
   hint(T.M2_HYG_TITLE, T.M2_HYG_PULL);
-  const back = () => { stopNarration(); note(null); if (NC.HYG_towel) NC.HYG_towel.visible = true; done.add('hyginity'); leaveObject('hyginity'); };
+  const back = () => { stopNarration(); note(null); closeClick = null; closeHover = null; removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; done.add('hyginity'); leaveObject('hyginity'); };
   if (review) actions([{ label: T.UI_BACK, onClick: back }]);
   if (!review) narrate('M2_HYG_01');
-  makeTowel((t, inner) => { // first towel: the estimate
+  const st = {}; const t1 = makeTowel3D((g, w, h) => drawQuestion(g, w, h, st));
+  pullTowel(t1, () => {
     hint(T.M2_HYG_TITLE, T.M2_HYG_HINT);
-    inner.append(el('p', 'm2tq', T.M2_HYG_Q));
-    const opts = [1, 2, 3].map((k) => { const b = el('button', 'm2topt', T['M2_HYG_O' + k]); inner.append(b); return b; });
-    gsap.fromTo(inner.children, { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: 0.12, duration: 0.4 });
-    let answered = false;
-    opts.forEach((b) => b.onclick = async () => {
-      if (answered) return; answered = true;
-      opts.forEach((x, j) => { x.disabled = true; if (j === 1) x.classList.add('ok'); else if (x === b) x.classList.add('bad'); });
-      const res = el('p', 'm2tres', T.M2_HYG_RES); inner.append(res); gsap.fromTo(res, { opacity: 0 }, { opacity: 1, duration: 0.5 });
+    closeHover = () => { const id = st.answered ? null : towelRegion(t1); if (st.hover !== id) { st.hover = id; t1.redraw(); } return id !== null; };
+    closeClick = async () => {
+      const id = towelRegion(t1); if (id === null || st.answered) return;
+      st.answered = true; st.pick = id; st.hover = null; closeClick = null; closeHover = null; t1.redraw();
       if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the English name of "Bundespreis Ecodesign" (here: German Federal Ecodesign Award).');
       const talk = review ? Promise.resolve() : narrate('M2_HYG_02');
-      await sleep(2600); await tearTowel(t);
+      await sleep(2800); if (!TWS.items.includes(t1)) return; await tearTowel3D(t1);
       hint(T.M2_HYG_TITLE, T.M2_HYG_PULL2);
-      makeTowel(async (t2, in2) => { // second towel: what sets Satino apart
-        in2.append(el('p', 'm2tq', T.M2_HYG_F_H));
-        for (const f of [1, 2, 3]) in2.append(el('p', 'm2tfact', T['M2_HYG_F' + f]));
-        gsap.fromTo(in2.children, { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: review ? 0.15 : 0.9, duration: 0.45 });
+      const fs = { n: 0 }; const t2 = makeTowel3D((g, w, h) => drawFacts(g, w, h, fs));
+      pullTowel(t2, async () => {
         hint(T.M2_HYG_TITLE, T.M2_HYG_F_H);
+        for (let k = 1; k <= 3; k++) { fs.n = k; t2.redraw(); await sleep(review ? 200 : 900); }
         await talk;
         actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
       });
-    });
+    };
   });
 }
 
@@ -2209,6 +2253,8 @@ function abortStation() { // review: leave the station at once, whatever it is d
   if (k === 'board') drawBoard(-1);
   if (k === 'postcards') { gsap.killTweensOf(NL.MBX_flap.rotation); NL.MBX_flap.rotation.x = 0; }
   if (k === 'book') { gsap.killTweensOf(BK); prep = async () => { await sleep(300); await openBook(0); }; }
+  if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
+  if (k === 'case') EXB_KEYS.forEach((_, i) => liftExhibit(i, false));
   if (k === 'wall') { signPivots.forEach((pv) => { gsap.killTweensOf(pv.position); gsap.killTweensOf(pv.rotation); pv.position.z = -5.97; pv.rotation.z = 0; }); drawPlaque(1); }
   if (k === 'typewriter') { named.TW_paper.material.map = paperTex; named.TW_paper.material.needsUpdate = true; }
   leaveObject(k, prep).then(() => { staleUntil = performance.now() + 1500; }); // late calls of the old station still fall into this window
@@ -2221,7 +2267,7 @@ function resetStation(k) {
   if (k === 'pillars') { PIL.opened = new Set(); PIL.closed = false; PIL.tok++; }
   if (k === 'case') { CS.placed = [null, null, null, null]; CS.sel = null; EXB_KEYS.forEach((_, i) => liftExhibit(i, false)); }
   if (k === 'terminal') TQ.i = 0;
-  if (k === 'hyginity' && NC.HYG_towel) NC.HYG_towel.visible = true;
+  if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
 }
 if (REVIEW_MODE) {
   for (const k in ROOMS) { ROOMS[k].unlocked = true; ROOMS[k].doorOpen = true; }
