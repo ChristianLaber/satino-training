@@ -54,10 +54,28 @@ await Promise.all(['300', '400', '500', '700', '800'].map((w) => document.fonts.
 // ======================================================================
 function canvasTex(w, h, draw, flip = false) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); draw(g, w, h);
+  const g = c.getContext('2d'), rec = textRec(g); g.save(); draw(g, w, h); g.restore(); // save/restore: every redraw starts from the default state
   const t = new THREE.CanvasTexture(c); t.flipY = flip; t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.userData.text = true;
+  t.userData.crisp = { rec, w, h, redraw: () => { g.clearRect(0, 0, w, h); g.save(); draw(g, w, h); g.restore(); t.needsUpdate = true; } }; // see "Crisp print"
   return t;
+}
+function textRec(g) { // records every plain fillText of a canvas, so the text can be shown as crisp HTML (rec.hide leaves it out of the canvas)
+  if (g.__rec) return g.__rec;
+  const W = g.canvas.width, H = g.canvas.height, rec = { items: [], hide: false, ver: 0, clip: 0 }; g.__rec = rec;
+  const fill = g.fillText.bind(g), fr = g.fillRect.bind(g), cr = g.clearRect.bind(g), di = g.drawImage.bind(g), sv = g.save.bind(g), rs = g.restore.bind(g), cl = g.clip.bind(g);
+  const full = (x, y, w, h) => x <= 0 && y <= 0 && x + w >= W && y + h >= H && g.getTransform().isIdentity;
+  const reset = () => { if (rec.items.length) { rec.items = []; rec.ver++; } };
+  g.fillRect = (x, y, w, h) => { if (full(x, y, w, h) && g.globalAlpha >= 1) reset(); fr(x, y, w, h); };
+  g.clearRect = (x, y, w, h) => { if (full(x, y, w, h)) reset(); cr(x, y, w, h); };
+  g.drawImage = (...a) => { if (a.length === 3 && a[1] <= 0 && a[2] <= 0 && (a[0].width >= W) && (a[0].height >= H) && g.getTransform().isIdentity) reset(); di(...a); };
+  const clipStack = []; g.save = () => { clipStack.push(rec.clip); sv(); }; g.restore = () => { rec.clip = clipStack.pop() || 0; rs(); }; g.clip = (...a) => { rec.clip = 1; cl(...a); };
+  g.fillText = (t, x, y, mw) => {
+    const plain = g.getTransform().isIdentity && typeof g.fillStyle === 'string' && !g.shadowBlur && !rec.clip && g.filter === 'none';
+    if (plain) { rec.items.push({ t: String(t), x, y, font: g.font, col: g.fillStyle, al: g.textAlign, base: g.textBaseline, a: g.globalAlpha }); rec.ver++; }
+    if (!rec.hide || !plain) fill(t, x, y, mw);
+  };
+  return rec;
 }
 // Printed text in the 3D scene: sample one mip level sharper than WebGL would (text on paper, screens, brochures stays crisp at small sizes)
 const TEXT_BIAS = '-1.0';
@@ -101,13 +119,15 @@ const aluBg = (g, w, h) => { // brushed aluminium (feedback: neutral instead of 
 // aluminium plaque: the mission is engraved; the positioning gets engraved in the wall step (reveal 0..1)
 const plaqueBrass = (() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1067; aluBg(c.getContext('2d'), 1600, 1067); return c; })();
 const plaqueTex = canvasTex(1600, 1067, () => {});
+let PLAQ_R = 0;
 function drawPlaque(reveal = 0) {
+  PLAQ_R = reveal;
   const g = plaqueTex.image.getContext('2d'), w = 1600, h = 1067; g.drawImage(plaqueBrass, 0, 0);
   const engrave = (fn) => { for (const [col, dy] of [['rgba(255,255,255,0.62)', 2], ['#262a30', 0]]) { g.fillStyle = col; fn(dy); } };
   let yM = 0;
   engrave((dy) => { g.font = '700 70px "Restart Hard"'; g.fillText(T.M1_WALL_MISSION_H, 100, 140 + dy); g.font = '700 48px "Restart Hard"'; yM = wrap(g, T.M1_WALL_MISSION, 100, 225 + dy, w - 200, 64) - dy; });
   if (reveal > 0) {
-    g.save(); g.beginPath(); g.rect(0, 0, 100 + (w - 160) * reveal, h); g.clip();
+    g.save(); if (reveal < 1) { g.beginPath(); g.rect(0, 0, 100 + (w - 160) * reveal, h); g.clip(); }
     const ys = yM + 10; g.fillStyle = 'rgba(30,34,40,0.3)'; g.fillRect(100, ys, w - 200, 4);
     engrave((dy) => { g.font = '700 60px "Restart Hard"'; g.fillText(T.M1_WALL_POS_H, 100, ys + 100 + dy); g.font = '700 46px "Restart Hard"'; wrap(g, T.M1_WALL_POS, 100, ys + 178 + dy, w - 200, 62); });
     g.restore();
@@ -115,6 +135,7 @@ function drawPlaque(reveal = 0) {
   }
   plaqueTex.needsUpdate = true;
 }
+plaqueTex.userData.crisp.redraw = () => drawPlaque(PLAQ_R);
 drawPlaque(0);
 const SIGNS = [
   { bg: '#f4f1ea', fg: '#16181b', t: T.M1_WALL_S1 }, { bg: '#888888', fg: '#ffffff', t: T.M1_WALL_S2 }, { bg: '#16181b', fg: '#ffffff', t: T.M1_WALL_S3 },
@@ -997,7 +1018,9 @@ CHAPTERS.forEach((c, i) => {
     },
   };
 });
-function drawPage(side, spreadId, target = PG[side]) { const r = SPREADS[spreadId][side](target.g); target.t.needsUpdate = true; return r; }
+const PAGE_SHOW = { L: 'poll', R: 'poll' };
+function drawPage(side, spreadId, target = PG[side]) { if (target === PG[side]) PAGE_SHOW[side] = spreadId; const r = SPREADS[spreadId][side](target.g); target.t.needsUpdate = true; return r; }
+for (const [side, m] of [['L', pageL], ['R', pageR]]) m.userData.crisp = { rec: textRec(PG[side].g), w: PAGE_W, h: PAGE_H, redraw: () => { BK.regions[side] = drawPage(side, PAGE_SHOW[side]); } };
 function redraw() { BK.regions.L = drawPage('L', BK.spread); BK.regions.R = drawPage('R', BK.spread); }
 function turnPage(toSpread, forward = true, dur = 1.0) {
   return new Promise((res) => {
@@ -1005,9 +1028,9 @@ function turnPage(toSpread, forward = true, dur = 1.0) {
     else { drawPage('L', BK.spread, PG.B); drawPage('R', toSpread, PG.F); }
     const old = BK.spread; BK.spread = toSpread;
     if (forward) BK.regions.R = drawPage('R', toSpread); else BK.regions.L = drawPage('L', toSpread);
-    layoutLeaf(0, forward); leaf.visible = true;
+    layoutLeaf(0, forward); leaf.visible = true; CRISP_PAUSE++; // the turning leaf shows printed pages
     const p = { t: 0 };
-    gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => layoutLeaf(p.t, forward), onComplete: () => {
+    gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => layoutLeaf(p.t, forward), onComplete: () => { CRISP_PAUSE = Math.max(0, CRISP_PAUSE - 1);
       if (forward) BK.regions.L = drawPage('L', toSpread); else BK.regions.R = drawPage('R', toSpread);
       leaf.visible = false; res(old);
     } });
@@ -1117,19 +1140,10 @@ function clearCloseUI() { closeUI.innerHTML = ''; delete closeUI.dataset.fb; cle
 // ----------------------------------------------------------------------
 const CRISP = [];
 const measureCtx = document.createElement('canvas').getContext('2d');
-function textRec(g) {
-  const fill = g.fillText.bind(g), rec = { items: [], hide: false };
-  g.fillText = (t, x, y, mw) => {
-    const m = g.getTransform(), plain = m.isIdentity && typeof g.fillStyle === 'string';
-    if (plain) rec.items.push({ t: String(t), x, y, font: g.font, col: g.fillStyle, al: g.textAlign, a: g.globalAlpha });
-    if (!rec.hide || !plain) fill(t, x, y, mw);
-  };
-  return rec;
-}
 function recTex(w, h, draw, flip = true) { // a printed canvas whose text can switch to crisp HTML (draw(true) leaves the text out)
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), rec = textRec(g);
   const tex = new THREE.CanvasTexture(c); tex.flipY = flip; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO; tex.userData.text = true;
-  const R = { c, g, rec, tex, w, h, draw: (hide = false) => { rec.hide = hide; rec.items = []; g.clearRect(0, 0, w, h); draw(g, w, h); tex.needsUpdate = true; } };
+  const R = { c, g, rec, tex, w, h, draw: (hide = false) => { rec.hide = hide; rec.items = []; g.clearRect(0, 0, w, h); g.save(); draw(g, w, h); g.restore(); tex.needsUpdate = true; } };
   R.draw(false); return R;
 }
 function crispFill(p) { // (re)build the HTML text from the recorded items, in canvas pixels
@@ -1137,24 +1151,75 @@ function crispFill(p) { // (re)build the HTML text from the recorded items, in c
   for (const it of p.rec.items) {
     measureCtx.font = it.font; const m = measureCtx.measureText(it.t), asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
     let x = it.x; if (it.al === 'center') x -= m.width / 2; else if (it.al === 'right' || it.al === 'end') x -= m.width;
+    const top = it.base === 'middle' ? it.y - (asc + desc) / 2 : it.base === 'top' || it.base === 'hanging' ? it.y : it.base === 'bottom' || it.base === 'ideographic' ? it.y - asc - desc : it.y - asc;
     const sp = document.createElement('span'); sp.textContent = it.t;
-    Object.assign(sp.style, { font: it.font, color: it.col, opacity: it.a, left: x + 'px', top: it.y - asc + 'px', lineHeight: asc + desc + 'px' });
+    Object.assign(sp.style, { font: it.font, color: it.col, opacity: it.a, left: x + 'px', top: top + 'px', lineHeight: asc + desc + 'px' });
     p.el.append(sp);
   }
 }
-function cornerIdx(geo, flipY) { // vertices at the canvas corners: top left, top right, bottom left
-  const uv = geo.attributes.uv, top = flipY ? 1 : 0, want = [[0, top], [1, top], [0, 1 - top]];
-  return want.map(([u, v]) => { let best = 0, bd = 1e9; for (let i = 0; i < uv.count; i++) { const d = (uv.getX(i) - u) ** 2 + (uv.getY(i) - v) ** 2; if (d < bd) { bd = d; best = i; } } return best; });
+function faceVerts(geo, group) { // the vertices of one material group (or of the whole mesh)
+  if (group == null || !geo.groups.length) return [...Array(geo.attributes.position.count).keys()];
+  const gr = geo.groups.find((q) => q.materialIndex === group); if (!gr) return [];
+  const idx = geo.index; const out = new Set(); for (let i = gr.start; i < gr.start + gr.count; i++) out.add(idx ? idx.getX(i) : i); return [...out];
 }
-function crispOn(mesh, rec, cw, ch, flipY = true) {
+function cornerIdx(geo, flipY, group = null) { // vertices at the canvas corners: top left, top right, bottom left
+  const uv = geo.attributes.uv, top = flipY ? 1 : 0, want = [[0, top], [1, top], [0, 1 - top]], vs = faceVerts(geo, group);
+  return want.map(([u, v]) => { let best = vs[0], bd = 1e9; for (const i of vs) { const d = (uv.getX(i) - u) ** 2 + (uv.getY(i) - v) ** 2; if (d < bd) { bd = d; best = i; } } return best; });
+}
+function crispOn(mesh, rec, cw, ch, flipY = true, group = null) {
   const old = CRISP.find((p) => p.mesh === mesh); if (old) crispOff(old);
   const el = document.createElement('div'); el.className = 'crisp'; Object.assign(el.style, { width: cw + 'px', height: ch + 'px' });
-  const p = { mesh, rec, cw, ch, idx: cornerIdx(mesh.geometry, flipY), el, last: '' };
-  crispFill(p); closeUI.prepend(el); CRISP.push(p); updateCrisp(); return p;
+  const p = { mesh, rec, cw, ch, idx: cornerIdx(mesh.geometry, flipY, group), el, last: '', ver: rec.ver };
+  crispFill(p); closeUI.prepend(el); CRISP.push(p); placeCrisp(); return p;
 }
 function crispOff(p) { if (!p) return; p.el.remove(); const i = CRISP.indexOf(p); if (i >= 0) CRISP.splice(i, 1); }
 const _cv = new V3();
-function updateCrisp() {
+// every other print in the 3D scene (signs, plaques, screens, labels, book pages) switches to HTML automatically in close-ups
+const AUTO = []; let CRISP_PAUSE = 0;
+function isPlanar(geo, vs) { const p = geo.attributes.position, v = (i) => new V3().fromBufferAttribute(p, i); if (vs.length < 3) return false;
+  const a = v(vs[0]); let n = null; for (let k = 1; k < vs.length - 1 && !n; k++) { const c = new V3().crossVectors(v(vs[k]).sub(a), v(vs[k + 1]).sub(a)); if (c.lengthSq() > 1e-12) n = c.normalize(); }
+  return n && vs.every((i) => Math.abs(v(i).sub(a).dot(n)) < 1e-4); }
+function scanCrisp(root = scene) {
+  root.traverse((o) => {
+    if (!o.isMesh || AUTO.some((e) => e.mesh === o)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((mt, gi) => { if (!mt?.map?.userData?.crisp && !o.userData.crisp) return; const group = Array.isArray(o.material) ? gi : null;
+      if (isPlanar(o.geometry, faceVerts(o.geometry, group))) AUTO.push({ mesh: o, group, mi: gi, p: null, occ: null }); });
+  });
+}
+const occRay = new THREE.Raycaster();
+function occluded(e) { // something solid stands between the camera and the middle of the print
+  const ctr = boxOf(e.mesh).getCenter(new V3()), dir = ctr.clone().sub(camera.position), dist = dir.length(); occRay.set(camera.position, dir.normalize());
+  for (const h of occRay.intersectObjects(scene.children, true)) {
+    if (h.distance > dist - 0.02) return false;
+    const m = h.object, mt = Array.isArray(m.material) ? m.material[0] : m.material; let vis = true; for (let q = m; q; q = q.parent) if (!q.visible) vis = false;
+    if (!vis || m === e.mesh || mt.isShaderMaterial || (mt.transparent && mt.opacity < 0.6) || mt.isShadowMaterial || h.object.isInstancedMesh && false) continue;
+    return true;
+  }
+  return false;
+}
+function autoInfo(e) { const mt = Array.isArray(e.mesh.material) ? e.mesh.material[e.mi] : e.mesh.material; return e.mesh.userData.crisp || mt?.map?.userData?.crisp; }
+function updateAuto() {
+  const close = mode === 'close' && !CRISP_PAUSE;
+  if (!close) for (const e of AUTO) e.occ = null;
+  for (const e of AUTO) {
+    const info = autoInfo(e); let want = false;
+    if (close && info && info.rec.items.length) {
+      let vis = true; for (let q = e.mesh; q; q = q.parent) if (!q.visible) vis = false;
+      if (vis && e.mesh.parent) {
+        const b = boxOf(e.mesh), pts = [[b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z], [b.min.x, b.max.y, b.max.z], [b.max.x, b.min.y, b.min.z]].map((q) => toStage(new V3(...q)));
+        const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), area = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+        const onScreen = Math.max(...xs) > 0 && Math.min(...xs) < 1920 && Math.max(...ys) > 0 && Math.min(...ys) < 1080;
+        if (onScreen && area > 2500) { if (e.occ === null) e.occ = occluded(e); want = !e.occ; }
+      }
+    }
+    const live = e.p && CRISP.includes(e.p) && e.info === info;
+    if (want && !live) { if (e.p) crispOff(e.p); info.rec.hide = true; info.redraw(); e.info = info; e.p = crispOn(e.mesh, info.rec, info.w, info.h, (Array.isArray(e.mesh.material) ? e.mesh.material[e.mi] : e.mesh.material).map?.flipY ?? true, e.group); }
+    else if (!want && e.p) { crispOff(e.p); e.p = null; if (e.info) { e.info.rec.hide = false; e.info.redraw(); } e.info = null; }
+  }
+}
+function updateCrisp() { updateAuto(); placeCrisp(); }
+function placeCrisp() {
   if (!CRISP.length) return;
   camera.updateMatrixWorld();
   for (const p of CRISP) {
@@ -1163,7 +1228,9 @@ function updateCrisp() {
     const [a, b, c] = p.idx.map((i) => { const v = _cv.fromBufferAttribute(pos, i).applyMatrix4(p.mesh.matrixWorld).project(camera); return [(v.x + 1) / 2 * 1920, (1 - v.y) / 2 * 1080]; });
     const m = `matrix(${((b[0] - a[0]) / p.cw).toFixed(5)},${((b[1] - a[1]) / p.cw).toFixed(5)},${((c[0] - a[0]) / p.ch).toFixed(5)},${((c[1] - a[1]) / p.ch).toFixed(5)},${a[0].toFixed(2)},${a[1].toFixed(2)})`;
     if (m !== p.last) { p.el.style.transform = m; p.last = m; }
-    p.el.style.visibility = vis ? '' : 'hidden';
+    const facing = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0; // the print faces the camera
+    p.el.style.visibility = vis && facing ? '' : 'hidden';
+    if (p.ver !== p.rec.ver) { p.ver = p.rec.ver; crispFill(p); } // the canvas was redrawn: refresh the HTML text
   }
 }
 let AC = null;
@@ -1308,8 +1375,10 @@ async function wallNeon(review = false) {
 const GAP_OK = ['M1_CASE_W1', 'M1_CASE_W2', 'M1_CASE_W3', 'M1_CASE_W4', 'M1_CASE_W5'];
 const TWX = { slots: [null, null, null, null, null], tries: 0, sel: null, locked: true, solved: false };
 const blankPaper = canvasTex(64, 64, (g) => { g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, 64, 64); });
+let paperFilled = false; const paperBlank = paperTex.userData.crisp.redraw;
+paperTex.userData.crisp.redraw = () => (paperFilled ? drawPaperFilled() : paperBlank());
 function drawPaperFilled() { // the room view shows the finished brand text afterwards
-  const g = paperTex.image.getContext('2d'), w = paperTex.image.width, h = paperTex.image.height;
+  paperFilled = true; const g = paperTex.image.getContext('2d'), w = paperTex.image.width, h = paperTex.image.height;
   g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); g.fillStyle = '#2b2a28'; g.font = '400 31px "Courier New", Courier, monospace';
   wrap(g, T.M1_CASE_TEXT.replace(/\[(\d)\]/g, (m, d) => T[GAP_OK[+d - 1]]), 70, 120, w - 140, 50); paperTex.needsUpdate = true;
 }
@@ -1452,8 +1521,9 @@ const LAYERS = { archive: [], lobby: [], house: [] };
 const NL = {}; // lobby nodes by name (names repeat between the rooms)
 const PLAN = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const [name, rest = ''] = T['M0_PLAN_R' + i].split(' – '); return { name, rest }; });
 const boardTex = canvasTex(1024, 1484, () => {});
+let BOARD_LIT = -1;
 function drawBoard(lit = -1) { // plan of the house; rows up to `lit` light up while the narrator walks through it, the lobby is the current room
-  const g = boardTex.image.getContext('2d'), w = 1024;
+  BOARD_LIT = lit; const g = boardTex.image.getContext('2d'), w = 1024;
   g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, 1484); g.fillStyle = PINK; g.fillRect(0, 0, w, 14);
   const [rooms, mins = ''] = T.M0_PLAN_T_TOTAL.split(' · ');
   g.fillStyle = '#5f5f5e'; g.font = '300 34px "Restart Hard"'; g.fillText(T.M0_PLAN_TITLE.toUpperCase(), 70, 110);
@@ -1468,6 +1538,7 @@ function drawBoard(lit = -1) { // plan of the house; rows up to `lit` light up w
   });
   boardTex.needsUpdate = true;
 }
+boardTex.userData.crisp.redraw = () => drawBoard(BOARD_LIT);
 drawBoard();
 const lobbySignTex = canvasTex(768, 256, (g, w, h) => {
   g.fillStyle = '#f8f7f3'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, 18, h);
@@ -1730,6 +1801,7 @@ $('housebtn').title = T.UI_HOUSE;
 
 const welcomeTex = canvasTex(2048, 1152, () => {});
 const WELCOME = { k: 0 }; // 0..1 panel fades in, then one goal after the other
+welcomeTex.userData.crisp.redraw = () => drawWelcome();
 function drawWelcome() {
   const g = welcomeTex.image.getContext('2d'), w = 2048, h = 1152, k = WELCOME.k;
   const [lead, list = ''] = T.M0_SCREEN_T2.split(': '), items = list.split(' · ');
@@ -3060,6 +3132,7 @@ async function moduleEnd3() {
   } }]);
 }
 
+scanCrisp();
 enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
 
 // ======================================================================
