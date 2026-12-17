@@ -1980,6 +1980,7 @@ async function hygEnter(fly, review = false) {
 // Station 4: the feedback terminal – knowledge check, four of seven terms
 // ----------------------------------------------------------------------
 const TERM_OK = ['M2_TERM_O1', 'M2_TERM_O3', 'M2_TERM_O4', 'M2_TERM_O6'];
+PENDING_AUDIO.add('M2_TERM_02'); // not recorded yet: subtitle for its reading time
 const TQ = { sel: [] };
 async function termEnter(fly, review = false) {
   await fly; mode = 'close'; closeClick = null; closeHover = null;
@@ -2004,7 +2005,7 @@ async function termEnter(fly, review = false) {
     if (!wrong.length) {
       locked = true; actions([]);
       for (const id of ids) { btn[id].disabled = true; btn[id].classList.toggle('ok', TERM_OK.includes(id)); btn[id].classList.remove('sel'); }
-      feedback(T.UI_CORRECT, [T.M2_TERM_OK], 'ok'); await sleep(1800); feedback(null);
+      feedback(T.UI_CORRECT, [T.M2_TERM_OK], 'ok'); await Promise.all([sleep(1800), narrate('M2_TERM_02')]); feedback(null);
       back(); return;
     }
     for (const id of wrong) btn[id].classList.add('bad');
