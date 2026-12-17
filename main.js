@@ -2065,7 +2065,6 @@ async function hygEnter(fly, review = false) {
 const TERM_OK = ['M2_TERM_O1', 'M2_TERM_O3', 'M2_TERM_O4', 'M2_TERM_O6'];
 const DECK = ['M2_TERM_O1', 'M2_TERM_O2', 'M2_TERM_O3', 'M2_TERM_O5', 'M2_TERM_O4', 'M2_TERM_O7', 'M2_TERM_O6'];
 const TQ = { i: 0 };
-PENDING_AUDIO.add('M2_TERM_01'); // new text (swipe cards), not recorded yet: subtitle for its reading time
 function termScreenRect() { // the terminal screen on the stage, in px
   const s = NC.TERM_screen_print; s.updateWorldMatrix(true, false); const g = s.geometry; g.computeBoundingBox();
   const b = g.boundingBox, xs = [], ys = [];
