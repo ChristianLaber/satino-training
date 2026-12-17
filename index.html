@@ -258,6 +258,37 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 .m3stmt em { position: absolute; right: 10px; top: 8px; font-style: normal; font-size: 30px; font-weight: 700; }
 .m3stmt.sel { box-shadow: 0 0 0 5px var(--pink), 0 6px 14px rgba(225, 0, 125, 0.3); }
 .m3stmt.true { box-shadow: 0 0 0 5px #2e8b57; } .m3stmt.true em { color: #2e8b57; }
+.m3bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 22px; background: rgba(251, 250, 247, 0.97); border-radius: 18px; padding: 8px 16px 12px; box-shadow: 0 14px 40px rgba(40, 20, 30, 0.18); text-align: center; }
+.m3bar small { display: block; font-size: 15px; font-weight: 700; color: var(--pink); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+.m3icons { display: flex; gap: 14px; }
+.m3icon { width: 250px; font-family: inherit; border: 2px solid #d9d1c6; border-radius: 14px; background: #fff; padding: 8px 12px; cursor: grab; display: flex; align-items: center; gap: 10px; text-align: left; color: #1d1d1b; touch-action: none; transition: transform 0.15s, border-color 0.15s; }
+.m3icon svg { width: 44px; height: 44px; flex: none; } .m3fly svg { width: 54px; height: 54px; } .m3icon svg, .m3fly svg { fill: none; stroke: #3b2f22; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.m3icon span { font-size: 17px; font-weight: 700; line-height: 1.2; }
+.m3drop .m3tag { top: 14%; bottom: auto; }
+.m3vcard h3 { display: flex; align-items: center; gap: 12px; } .m3dot { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
+.m3vcard small.m3ok { color: #2e8b57; } .m3vcard p.m3tagline { margin-top: 14px; font-weight: 700; font-size: 24px; }
+.m3icon:hover { border-color: var(--pink); transform: translateY(-2px); }
+.m3icon.sel { box-shadow: 0 0 0 4px var(--pink); }
+.m3icon.used { visibility: hidden; }
+.m3ghost { position: absolute; transform: translate(-50%, -50%) rotate(-4deg); pointer-events: none; z-index: 20; box-shadow: 0 16px 30px rgba(0, 0, 0, 0.25); }
+.m3fly { position: absolute; transform: translate(-50%, -50%); width: 84px; height: 84px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25); pointer-events: none; }
+.m3reason.m3side { left: auto; right: 70px; top: 190px; transform: none; width: 640px; }
+.m3ring { position: absolute; border-radius: 12px; pointer-events: none; display: none; }
+.m3ring.ok { display: block; box-shadow: 0 0 0 5px #2e8b57, 0 0 30px rgba(46, 139, 87, 0.5); }
+.m3ring.bad { display: block; box-shadow: 0 0 0 5px #c0392b; }
+.m3talk { position: absolute; width: 0; height: 0; }
+.m3talk::before { content: ''; position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 0 4px #fff, 0 4px 10px rgba(0, 0, 0, 0.3); }
+.m3talkcard { position: absolute; left: 34px; top: -34px; width: 480px; background: #fff; border-radius: 16px; border: 4px solid var(--pink); padding: 20px 24px 22px; box-shadow: 0 18px 40px rgba(40, 20, 30, 0.22); }
+.m3talkcard::before { content: ''; position: absolute; left: -38px; top: 30px; width: 34px; height: 4px; background: var(--pink); }
+.m3talkcard.ok { border-color: #2e8b57; } .m3talkcard.bad { border-color: #c0392b; } .m3talkcard.ok::before { background: #2e8b57; } .m3talkcard.bad::before { background: #c0392b; }
+.m3talkcard small { display: inline-block; background: var(--pink); color: #fff; font-weight: 700; font-size: 17px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; }
+.m3talkcard p { font-size: 27px; line-height: 1.35; margin: 12px 0 16px; font-weight: 700; }
+.m3tf { display: flex; gap: 12px; }
+.m3tfb { flex: 1; font-family: inherit; font-size: 24px; font-weight: 700; padding: 14px; border-radius: 12px; border: 2px solid #c9c2b8; background: #fbfaf7; cursor: pointer; color: #1d1d1b; }
+.m3tfb:hover:not(:disabled) { border-color: var(--pink); }
+.m3tfb.ok { background: #e6f2e8; border-color: #2e8b57; } .m3tfb.bad { background: #fbe9e7; border-color: #c0392b; } .m3tfb:disabled:not(.ok):not(.bad) { opacity: 0.45; }
+.m3tfres { overflow: hidden; } .m3tfres b { display: block; font-size: 22px; margin-top: 14px; } .m3tfres p { margin: 4px 0 0; font-size: 21px; font-weight: 300; line-height: 1.35; }
+.m3stmt.miss { outline: 3px dashed #c0392b; outline-offset: 5px; }
 .m3stmt.false { box-shadow: 0 0 0 5px #c0392b; background: #fdf3f1; } .m3stmt.false em { color: #c0392b; }
 .m3stmt.false span { color: #a0302a; }
 .m3endlines { list-style: none; padding: 0; margin: 10px 0 0; } .m3endlines li::before { display: none !important; } .m3endlines li { display: flex; align-items: baseline; gap: 14px; margin: 14px 0; font-size: 24px; }
