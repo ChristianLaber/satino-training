@@ -584,7 +584,19 @@ function fitRoomView(x0 = 0, margin = 0.88) {
   for (const p of pts) { const d = p.clone().sub(c); const r = d.dot(right), u = d.dot(up); r0 = Math.min(r0, r); r1 = Math.max(r1, r); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
   const target = c.clone().addScaledVector(right, (r0 + r1) / 2).addScaledVector(up, (u0 + u1) / 2);
   const halfH = Math.max((u1 - u0) / 2, (r1 - r0) / 2 / (1920 / 1080)) / margin;
-  return { target, dir: DIR0.clone(), up: UP.clone(), dist: 24, fov: THREE.MathUtils.radToDeg(2 * Math.atan(halfH / 24)) };
+  let fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfH / 24));
+  // the camera is a perspective one: the front corner comes out larger, so centre and size the room on its real projection
+  const cam = new THREE.PerspectiveCamera(fov, 1920 / 1080, 0.1, 100);
+  for (let it = 0; it < 4; it++) {
+    cam.fov = fov; cam.position.copy(target).addScaledVector(DIR0, 24); cam.up.copy(UP); cam.lookAt(target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    let x0n = Infinity, x1n = -Infinity, y0n = Infinity, y1n = -Infinity;
+    for (const p of pts) { const q = p.clone().project(cam); x0n = Math.min(x0n, q.x); x1n = Math.max(x1n, q.x); y0n = Math.min(y0n, q.y); y1n = Math.max(y1n, q.y); }
+    const hh = Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 24, hw = hh * 1920 / 1080;
+    target.addScaledVector(right, (x0n + x1n) / 2 * hw).addScaledVector(up, (y0n + y1n) / 2 * hh);
+    const k = Math.max((y1n - y0n) / 2, (x1n - x0n) / 2) / margin;
+    fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * k));
+  }
+  return { target, dir: DIR0.clone(), up: UP.clone(), dist: 24, fov };
 }
 const VIEW_ROOM = fitRoomView(0);
 const view = { target: VIEW_ROOM.target.clone(), dir: VIEW_ROOM.dir.clone(), up: UP.clone(), dist: 24, fov: VIEW_ROOM.fov };
@@ -762,7 +774,7 @@ const HALO_VS = `uniform float uGrow; varying vec3 vN; varying vec3 vV;
 const HALO_FS = `uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
   void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4); gl_FragColor = vec4(uColor, uAlpha * (0.25 + 0.75 * f)); }`;
 const HALO_LAYERS = [[0.007, 1.0], [0.018, 0.85], [0.034, 0.55], [0.055, 0.3], [0.08, 0.14]]; // feedback Dec 2026: stronger and wider glow
-const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0, pillars: 1.6, case: 1.4, hyginity: 2.6, terminal: 2.2 }; // small objects get a wider halo so it reads from the room view
+const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0, pillars: 1.6, case: 1.4, hyginity: 1.0, terminal: 2.2 }; // small objects get a wider halo so it reads from the room view
 const haloMats = {};
 for (const k in HALO_SIZE) haloMats[k] = HALO_LAYERS.map(([grow]) => new THREE.ShaderMaterial({ uniforms: { uGrow: { value: grow * HALO_SIZE[k] }, uAlpha: { value: 0 }, uColor: { value: new THREE.Color(PINK) } },
   vertexShader: HALO_VS, fragmentShader: HALO_FS, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
@@ -1582,7 +1594,7 @@ async function houseOut(dur = 2.4) {
   setRoomLight(roomGltf.scene, ROOMS.archive.unlocked ? 1 : 0.2);
   if (ROOMS.customer) setRoomLight(ROOMS.customer.root, ROOMS.customer.unlocked ? 1 : 0.2);
   const fadeIn = [...others.flatMap((k) => ROOM_MESHES[k]), ...SHELLS];
-  setOpacity(fadeIn, 0); setLayers({ lobby: true, archive: true, house: true });
+  setOpacity(fadeIn, 0); setLayers({ lobby: true, archive: true, customer: true, house: true });
   fadeMeshes(fadeIn.filter((m) => m.material !== HM.glass), 1, 1.3); gsap.to(HM.glass, { opacity: 0.25, duration: 1.3 });
   await flyTo(houseView(), dur);
 }
@@ -1847,7 +1859,7 @@ const termView = () => ({ target: bv(4.05, 0.62, 1.05), dir: new V3(0.5, 0.5, 0.
 Object.assign(OBJ, {
   pillars: { spot: bv(5.0, 3.4, 0), yaw: -Math.PI / 2, meshes: custMeshes(['PIL_']), glow: custMeshes(['PIL_col_']), view: pillarsView, enter: pillarsEnter, review: (fly) => pillarsEnter(fly, true), hide: () => charMeshes() },
   case: { spot: bv(4.4, 4.95, 0), yaw: Math.PI, meshes: custMeshes(['CASE_', 'EXB_']), glow: custMeshes(['CASE_body', 'CASE_top']), view: caseView, enter: caseEnter, review: (fly) => caseEnter(fly, true), hide: () => [...charMeshes(), ...custMeshes(['PIL_'])] },
-  hyginity: { spot: bv(0.85, 1.1, 0), yaw: -Math.PI / 2, meshes: custMeshes(['HYG_']), glow: custMeshes(['HYG_body', 'HYG_towel']), view: hygView, enter: hygEnter, review: (fly) => hygEnter(fly, true), hide: () => charMeshes() },
+  hyginity: { spot: bv(0.85, 1.1, 0), yaw: -Math.PI / 2, meshes: custMeshes(['HYG_']), glow: custMeshes(['HYG_body']), view: hygView, enter: hygEnter, review: (fly) => hygEnter(fly, true), hide: () => charMeshes() },
   terminal: { spot: bv(4.95, 0.75, 0), yaw: Math.atan2(-0.65, 0.33), meshes: custMeshes(['TERM_']), glow: custMeshes(['TERM_post', 'TERM_head_body', 'TERM_bezel']), view: termView, enter: termEnter, review: (fly) => termEnter(fly, true), hide: () => charMeshes() },
 });
 addGlowable(['pillars', 'case', 'hyginity', 'terminal']);
