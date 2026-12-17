@@ -35,8 +35,6 @@ c849175b8f37b0c7a746f8c2008f047f5e517cd153705d5b1bfae890d05c41b4  ./audio/M2_PIL
 038d3197853869b02ec442a0f06e62406fd24b6bc1c5c4f062252f9a6fcc4992  ./audio/M2_TERM_01.mp3
 5565ba49bdbaf795ba3c2498b7870b8977cb3171c3028ed457ae455119ea8fcc  ./audio/M2_TERM_02.mp3
 a1515d81569c0f6281872c1a471b9a19f6b98fc67ba232173b08b74e3a437819  ./audio/START_01.mp3
-253fd6c5cd15761982a6bda707394626d518821f66b7398ccc60f745398ae778  ./fonts/NexaBold.otf
-9e153ccb89e5b894ce3471f5749264fac0754b15abbeb62dc20f2ac854adcac2  ./fonts/NexaLight.otf
 28033e449a31ebcc396e5be8b13b63152bf03094288fb5867034321927bce087  ./lib/gsap.min.js
 85869bdd22f7cf0b22e68dcefe6cb710480af0f5c901a76f7a7764fd07fc8014  ./lib/three/addons/environments/RoomEnvironment.js
 d20aeaf7077c459a8d952d215738d7b44fba028440bb862d84b622a34f0c80bb  ./lib/three/addons/geometries/RoundedBoxGeometry.js
@@ -103,3 +101,8 @@ a2887e0124c635444629b85bdc521e616c803fe86758768955f6a6ef6463586c  ./textures/wal
 c1217109296cd2f3ef4c4529910b0e736dd553f8ab96671d5d0550d7084087ef  ./textures/wool_albedo.webp
 2ff8a1fcb065f8eb69720b741c28cd5202274ad8e7217de130511cedf779959a  ./textures/wool_normal.webp
 cd3b517109cc0400d0722a9b8985ba3b4ab241c767e15e40895726912ef059c7  ./video/satino_brand_video.mp4
+2ddb026e4ae409a6fc46a2b3d3c5617000ddde43dd242fc03902bc8cf1021009  ./fonts/RestartHard-Bold.otf
+5ea1d7b809805527ba518cf69f3776a69b41c640bbb300ff1a6fef61d41c428a  ./fonts/RestartHard-Light.otf
+1c1877d30eb28f704f1765bced48090e9b0a00331d3c10fddbbc766f720bc4fc  ./fonts/RestartHard-Medium.otf
+4a1bf85b70aec5df0c83ce0681bcb8bc5aa145faa7474b4b94346c7aec6abe5b  ./fonts/RestartHard-Regular.otf
+7444241b1ed63ae2483262768593af597397e18707e224135bcd3564b01e1279  ./fonts/RestartHard-SemiBold.otf

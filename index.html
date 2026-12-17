@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Satino brand training – prototype</title>
 <style>
-@font-face { font-family: 'Nexa'; src: url('fonts/NexaBold.otf'); font-weight: 700; }
-@font-face { font-family: 'Nexa'; src: url('fonts/NexaLight.otf'); font-weight: 300; }
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Regular.otf'); font-weight: 300 400; } /* Satino brand font; light texts use Regular so they stay crisp */
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Medium.otf'); font-weight: 500; }
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-SemiBold.otf'); font-weight: 600 700; }
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Bold.otf'); font-weight: 800 900; }
 :root { --pink: #e1007d; --pink2: #f24996; --pink4: #ffd7eb; --ink: #1d1d1b; --grey: #5f5f5e; --paper: #fbfaf7; --ease: cubic-bezier(0.22, 1, 0.36, 1); }
 html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #f1eeea;
-  font-family: 'Nexa', Montserrat, sans-serif; color: var(--ink); line-height: normal; user-select: none; -webkit-user-select: none; }
+  font-family: 'Restart Hard', Arial, sans-serif; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; color: var(--ink); line-height: normal; user-select: none; -webkit-user-select: none; }
 #stage canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: block; }
 .hidden { display: none !important; }
 .fade { transition: opacity 0.45s var(--ease); }

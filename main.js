@@ -30,11 +30,12 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
 let SCALE = 1;
+const ZOOM = CSS.supports('zoom', '0.5'); // CSS zoom lays text out at the real pixel size, so it stays crisp (a scale transform blurs it)
 function fit() {
   SCALE = Math.min(innerWidth / 1920, innerHeight / 1080);
-  stage.style.transform = `scale(${SCALE})`;
-  stage.style.left = `${(innerWidth - 1920 * SCALE) / 2}px`;
-  stage.style.top = `${(innerHeight - 1080 * SCALE) / 2}px`;
+  const left = Math.round((innerWidth - 1920 * SCALE) / 2), top = Math.round((innerHeight - 1080 * SCALE) / 2);
+  if (ZOOM) { stage.style.zoom = SCALE; stage.style.transform = 'none'; stage.style.left = `${left / SCALE}px`; stage.style.top = `${top / SCALE}px`; }
+  else { stage.style.transform = `scale(${SCALE})`; stage.style.left = `${left}px`; stage.style.top = `${top}px`; }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * SCALE);
   renderer.setSize(1920, 1080, false);
 }
@@ -46,8 +47,7 @@ scene.background = new THREE.Color('#f1eeea');
 const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(16.5, 1920 / 1080, 0.5, 100);
 
-await document.fonts.load('700 40px Nexa');
-await document.fonts.load('300 40px Nexa');
+await Promise.all(['300', '400', '500', '700', '800'].map((w) => document.fonts.load(`${w} 40px "Restart Hard"`)));
 
 // ======================================================================
 // Helpers: canvas textures and text
@@ -96,11 +96,11 @@ function drawPlaque(reveal = 0) {
   const g = plaqueTex.image.getContext('2d'), w = 1600, h = 1067; g.drawImage(plaqueBrass, 0, 0);
   const engrave = (fn) => { for (const [col, dy] of [['rgba(255,255,255,0.62)', 2], ['#262a30', 0]]) { g.fillStyle = col; fn(dy); } };
   let yM = 0;
-  engrave((dy) => { g.font = '700 70px Nexa'; g.fillText(T.M1_WALL_MISSION_H, 100, 140 + dy); g.font = '700 48px Nexa'; yM = wrap(g, T.M1_WALL_MISSION, 100, 225 + dy, w - 200, 64) - dy; });
+  engrave((dy) => { g.font = '700 70px "Restart Hard"'; g.fillText(T.M1_WALL_MISSION_H, 100, 140 + dy); g.font = '700 48px "Restart Hard"'; yM = wrap(g, T.M1_WALL_MISSION, 100, 225 + dy, w - 200, 64) - dy; });
   if (reveal > 0) {
     g.save(); g.beginPath(); g.rect(0, 0, 100 + (w - 160) * reveal, h); g.clip();
     const ys = yM + 10; g.fillStyle = 'rgba(30,34,40,0.3)'; g.fillRect(100, ys, w - 200, 4);
-    engrave((dy) => { g.font = '700 60px Nexa'; g.fillText(T.M1_WALL_POS_H, 100, ys + 100 + dy); g.font = '700 46px Nexa'; wrap(g, T.M1_WALL_POS, 100, ys + 178 + dy, w - 200, 62); });
+    engrave((dy) => { g.font = '700 60px "Restart Hard"'; g.fillText(T.M1_WALL_POS_H, 100, ys + 100 + dy); g.font = '700 46px "Restart Hard"'; wrap(g, T.M1_WALL_POS, 100, ys + 178 + dy, w - 200, 62); });
     g.restore();
     if (reveal < 1) { const x = 100 + (w - 160) * reveal, gr = g.createLinearGradient(x - 120, 0, x + 20, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - 120, 0, 140, h); }
   }
@@ -113,14 +113,14 @@ const SIGNS = [
 const signTexs = SIGNS.map((s) => canvasTex(1024, 540, (g, w, h) => {
   g.fillStyle = s.bg; g.fillRect(0, 0, w, h);
   g.strokeStyle = s.fg; g.globalAlpha = 0.85; g.lineWidth = 10; g.beginPath(); g.roundRect(28, 28, w - 56, h - 56, 30); g.stroke(); g.globalAlpha = 1;
-  g.fillStyle = s.fg; g.font = '700 92px Nexa'; g.textAlign = 'center';
+  g.fillStyle = s.fg; g.font = '700 92px "Restart Hard"'; g.textAlign = 'center';
   const ls = wrapLines(g, s.t, w - 160); ls.forEach((l, i) => g.fillText(l, w / 2, h / 2 + 34 - (ls.length - 1) * 54 + i * 108));
 }));
 const labelTex = canvasTex(920, 260, (g, w, h) => { brassBg(g, w, h); const lw = 560; g.drawImage(tinted(logoImg, '#3d2c14', lw, lw * LOGO_AR), (w - lw) / 2, (h - lw * LOGO_AR) / 2 + 2); });
 const doorTex = canvasTex(768, 256, (g, w, h) => {
   g.fillStyle = '#f8f7f3'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, 18, h);
-  g.fillStyle = '#5f5f5e'; g.font = '300 52px Nexa'; g.fillText('Room 2', 70, 100);
-  g.fillStyle = '#1d1d1b'; g.font = '700 70px Nexa'; g.fillText('Customer world', 70, 190);
+  g.fillStyle = '#5f5f5e'; g.font = '300 52px "Restart Hard"'; g.fillText('Room 2', 70, 100);
+  g.fillStyle = '#1d1d1b'; g.font = '700 70px "Restart Hard"'; g.fillText('Customer world', 70, 190);
 });
 const outsideTex = canvasTex(512, 512, (g, w, h) => {
   const gr = g.createLinearGradient(0, 0, 0, h);
@@ -322,7 +322,7 @@ catcher.rotation.x = -Math.PI / 2; catcher.position.set(4, 0.004, -3); catcher.r
 // neon claim: switched off for now (it flickers on in the wall step)
 // neon claim in Satino magenta: glass tubes with a bright core, soft halo on the wall, slight flicker
 const neonTex = canvasTex(2048, 280, (g, w, h) => {
-  g.font = '700 150px Nexa'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.font = '700 150px "Restart Hard"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
   g.shadowColor = '#e1007d'; g.shadowBlur = 46; g.strokeStyle = '#e1007d'; g.lineWidth = 18; g.strokeText(T.M1_WALL_S3, w / 2, h / 2 + 6);
   g.shadowBlur = 14; g.strokeStyle = '#ff5cad'; g.lineWidth = 10; g.strokeText(T.M1_WALL_S3, w / 2, h / 2 + 6);
   g.shadowBlur = 0; g.strokeStyle = '#ffd0e8'; g.lineWidth = 4; g.strokeText(T.M1_WALL_S3, w / 2, h / 2 + 6);
@@ -333,7 +333,7 @@ const glowTex = (inner, mid) => canvasTex(512, 256, (g) => { // soft elliptic ma
   g.setTransform(1, 0, 0, 0.5, 0, 64); g.fillStyle = gr; g.fillRect(0, -128, 512, 768); }, true); // fill the whole canvas, so the glow has no hard edge
 const glowMat = (tex, op) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: op });
 const tubeShadowTex = (text, size, w = 2048, h = 300) => canvasTex(w, h, (g) => { // the tubes throw a faint soft shadow onto the wall
-  g.font = `700 ${size}px Nexa`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.font = `700 ${size}px "Restart Hard"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
   g.filter = 'blur(5px)'; g.strokeStyle = 'rgba(45,20,25,0.55)'; g.lineWidth = 9; g.strokeText(text, w / 2, h / 2 + 6); }, true);
 const NEON_GLOW = 0.95, NEON_WASH = 0.4;
 const neonHalo = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.5), glowMat(glowTex(0.6, 0.28), NEON_GLOW)); // close glow around the letters
@@ -362,7 +362,7 @@ const cardMeshes = [];
 WORDS.forEach((id, i) => {
   const tex = canvasTex(480, 180, (g, w, h) => {
     g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, w, 10);
-    g.fillStyle = '#1d1d1b'; g.font = '700 46px Nexa'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(T[id], w / 2, h / 2 + 6);
+    g.fillStyle = '#1d1d1b'; g.font = '700 46px "Restart Hard"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(T[id], w / 2, h / 2 + 6);
   }, true);
   const side = new THREE.MeshStandardMaterial({ color: '#f3eee4', roughness: 0.85 });
   const c = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.003, 0.045), [side, side, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }), side, side, side]);
@@ -928,9 +928,9 @@ const SPREADS = {
   poll: {
     L(g) {
       paper(g); const lw = 300; g.drawImage(tinted(logoImg, PINK, lw, lw * LOGO_AR), 150, 170);
-      g.fillStyle = INK; g.font = '700 116px Nexa'; const y = wrap(g, T.M1_BOOK_Q, 150, 520, PAGE_W - 280, 140);
+      g.fillStyle = INK; g.font = '700 116px "Restart Hard"'; const y = wrap(g, T.M1_BOOK_Q, 150, 520, PAGE_W - 280, 140);
       g.fillStyle = PINK; g.fillRect(150, y + 10, 120, 8);
-      g.fillStyle = '#6b6258'; g.font = '300 72px Nexa'; g.fillText(T.M1_BOOK_HINT, 150, y + 140); return [];
+      g.fillStyle = '#6b6258'; g.font = '300 72px "Restart Hard"'; g.fillText(T.M1_BOOK_HINT, 150, y + 140); return [];
     },
     R(g) {
       paper(g); const regs = [];
@@ -940,7 +940,7 @@ const SPREADS = {
         if (BK.hover === id && !dim) { g.fillStyle = 'rgba(225,0,125,0.07)'; g.beginPath(); g.roundRect(110, y - 34, PAGE_W - 220, 200, 24); g.fill(); }
         g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(150, y, 84, 84);
         if (chosen) checkMark(g, 140, y - 18, 110, BK.ink[id] ?? 1);
-        g.fillStyle = chosen ? PINK : INK; g.font = `${chosen ? 700 : 300} 78px Nexa`; wrap(g, T[id], 290, y + 66, PAGE_W - 420, 90);
+        g.fillStyle = chosen ? PINK : INK; g.font = `${chosen ? 700 : 300} 78px "Restart Hard"`; wrap(g, T[id], 290, y + 66, PAGE_W - 420, 90);
         g.globalAlpha = 1; regs.push({ id, x: 110, y: y - 34, w: PAGE_W - 220, h: 200 });
       });
       return regs;
@@ -959,9 +959,9 @@ const SPREADS = {
         g.globalAlpha = dim ? 0.55 : 1;
         if (BK.hover === i && !dim) { g.fillStyle = 'rgba(225,0,125,0.07)'; g.beginPath(); g.roundRect(100, y - 40, PAGE_W - 200, 380, 28); g.fill(); }
         g.fillStyle = c.color; g.fillRect(150, y, 26, 300);
-        g.font = '700 170px Nexa'; g.fillText(String(i + 1), 230, y + 160);
-        g.fillStyle = INK; g.font = '700 84px Nexa'; g.fillText(c.title, 400, y + 120);
-        g.fillStyle = '#6b6258'; g.font = '300 58px Nexa'; g.fillText(c.year, 400, y + 210);
+        g.font = '700 170px "Restart Hard"'; g.fillText(String(i + 1), 230, y + 160);
+        g.fillStyle = INK; g.font = '700 84px "Restart Hard"'; g.fillText(c.title, 400, y + 120);
+        g.fillStyle = '#6b6258'; g.font = '300 58px "Restart Hard"'; g.fillText(c.year, 400, y + 210);
         if (opened) { g.fillStyle = PINK; g.beginPath(); g.arc(PAGE_W - 220, y + 140, 58, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 12; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(PAGE_W - 248, y + 142); g.lineTo(PAGE_W - 228, y + 164); g.lineTo(PAGE_W - 190, y + 118); g.stroke(); }
         g.globalAlpha = 1; regs.push({ id: i, x: 100, y: y - 40, w: PAGE_W - 200, h: 380 });
       });
@@ -971,18 +971,18 @@ const SPREADS = {
 };
 CHAPTERS.forEach((c, i) => {
   SPREADS['ch' + i] = {
-    L(g) { paper(g); g.fillStyle = c.color; g.fillRect(150, 230, 26, 520); g.font = '700 420px Nexa'; g.fillText(String(i + 1), 230, 640);
-      g.fillStyle = INK; g.font = '700 116px Nexa'; const y = wrap(g, c.title, 150, 1000, PAGE_W - 300, 136); g.fillStyle = c.color; g.font = '700 70px Nexa'; g.fillText(c.year, 150, y + 60);
+    L(g) { paper(g); g.fillStyle = c.color; g.fillRect(150, 230, 26, 520); g.font = '700 420px "Restart Hard"'; g.fillText(String(i + 1), 230, 640);
+      g.fillStyle = INK; g.font = '700 116px "Restart Hard"'; const y = wrap(g, c.title, 150, 1000, PAGE_W - 300, 136); g.fillStyle = c.color; g.font = '700 70px "Restart Hard"'; g.fillText(c.year, 150, y + 60);
       const im = BOOK_IMG['ch' + i]; // picture under the year
       if (im) { const top = y + 160, maxW = PAGE_W - 300, maxH = PAGE_H - top - 150; let w = maxW, h = w * im.height / im.width; if (h > maxH) { h = maxH; w = h * im.width / im.height; } g.drawImage(im, 150, top, w, h); }
       return []; },
     R(g) {
-      paper(g); g.fillStyle = INK; g.font = '300 76px Nexa'; let y = wrap(g, c.text, 150, 300, PAGE_W - 280, 104);
+      paper(g); g.fillStyle = INK; g.font = '300 76px "Restart Hard"'; let y = wrap(g, c.text, 150, 300, PAGE_W - 280, 104);
       const [label, rest] = c.lines.split(' – '); y += 110; g.fillStyle = c.color; g.fillRect(150, y - 60, 90, 8);
-      g.fillStyle = INK; g.font = '700 66px Nexa'; g.fillText(label, 150, y + 30);
+      g.fillStyle = INK; g.font = '700 66px "Restart Hard"'; g.fillText(label, 150, y + 30);
       const im = BOOK_IMG['ch' + i + 'r']; // picture beside the product lines
       if (im) { const w = 430, h = w * im.height / im.width; g.drawImage(im, PAGE_W - 150 - w, y - 60, w, h); }
-      y += 130; g.font = '300 64px Nexa';
+      y += 130; g.font = '300 64px "Restart Hard"';
       for (const part of rest.split(' · ')) { const y0 = y; y = wrap(g, part, 200, y, PAGE_W - 360, 84) + 34; g.fillStyle = c.color; g.beginPath(); g.arc(166, y0 - 22, 11, 0, Math.PI * 2); g.fill(); g.fillStyle = INK; }
       return [];
     },
@@ -1129,12 +1129,12 @@ const NEON_CUES = [1.5, 2.75, 4.35, 6.3]; // seconds in M1_WALL_04 where each en
 const neonEndTex = canvasTex(2048, 300, () => {}, true);
 function drawNeonEnding(text) {
   const g = neonEndTex.image.getContext('2d'), w = 2048, h = 300; g.clearRect(0, 0, w, h);
-  g.font = '700 132px Nexa'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.font = '700 132px "Restart Hard"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
   g.shadowColor = '#e1007d'; g.shadowBlur = 42; g.strokeStyle = '#e1007d'; g.lineWidth = 16; g.strokeText(text, w / 2, h / 2 + 6);
   g.shadowBlur = 12; g.strokeStyle = '#ff5cad'; g.lineWidth = 9; g.strokeText(text, w / 2, h / 2 + 6);
   g.shadowBlur = 0; g.strokeStyle = '#ffd0e8'; g.lineWidth = 3.5; g.strokeText(text, w / 2, h / 2 + 6);
   neonEndTex.needsUpdate = true;
-  const sg = neonEndShadowTex.image.getContext('2d'); sg.clearRect(0, 0, w, h); sg.font = '700 132px Nexa'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.lineJoin = 'round'; sg.lineCap = 'round';
+  const sg = neonEndShadowTex.image.getContext('2d'); sg.clearRect(0, 0, w, h); sg.font = '700 132px "Restart Hard"'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.lineJoin = 'round'; sg.lineCap = 'round';
   sg.filter = 'blur(5px)'; sg.strokeStyle = 'rgba(45,20,25,0.55)'; sg.lineWidth = 8; sg.strokeText(text, w / 2, h / 2 + 6); sg.filter = 'none'; neonEndShadowTex.needsUpdate = true;
 }
 const neonEndShadowTex = canvasTex(2048, 300, () => {}, true);
@@ -1391,28 +1391,28 @@ function drawBoard(lit = -1) { // plan of the house; rows up to `lit` light up w
   const g = boardTex.image.getContext('2d'), w = 1024;
   g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, 1484); g.fillStyle = PINK; g.fillRect(0, 0, w, 14);
   const [rooms, mins = ''] = T.M0_PLAN_T_TOTAL.split(' · ');
-  g.fillStyle = '#5f5f5e'; g.font = '300 34px Nexa'; g.fillText(T.M0_PLAN_TITLE.toUpperCase(), 70, 110);
-  g.fillStyle = '#1d1d1b'; g.font = '700 62px Nexa'; g.fillText(rooms, 70, 190);
-  g.fillStyle = '#5f5f5e'; g.font = '300 34px Nexa'; g.fillText(mins, 70, 240);
+  g.fillStyle = '#5f5f5e'; g.font = '300 34px "Restart Hard"'; g.fillText(T.M0_PLAN_TITLE.toUpperCase(), 70, 110);
+  g.fillStyle = '#1d1d1b'; g.font = '700 62px "Restart Hard"'; g.fillText(rooms, 70, 190);
+  g.fillStyle = '#5f5f5e'; g.font = '300 34px "Restart Hard"'; g.fillText(mins, 70, 240);
   PLAN.forEach(({ name, rest }, i) => {
     const y = 330 + i * 132, now = i === 0, on = i <= lit;
     g.fillStyle = now ? PINK : on ? '#fbd9ea' : '#f3eee8'; g.beginPath(); g.roundRect(70, y, w - 140, 108, 18); g.fill();
-    g.fillStyle = now ? '#ffffff' : PINK; g.font = '700 44px Nexa'; g.fillText(String(i), 104, y + 70);
-    g.fillStyle = now ? '#ffffff' : '#1d1d1b'; g.font = '700 36px Nexa'; g.fillText(name, 170, y + 50);
-    g.fillStyle = now ? '#ffd7eb' : '#5f5f5e'; g.font = '300 28px Nexa'; g.fillText(rest, 170, y + 88);
+    g.fillStyle = now ? '#ffffff' : PINK; g.font = '700 44px "Restart Hard"'; g.fillText(String(i), 104, y + 70);
+    g.fillStyle = now ? '#ffffff' : '#1d1d1b'; g.font = '700 36px "Restart Hard"'; g.fillText(name, 170, y + 50);
+    g.fillStyle = now ? '#ffd7eb' : '#5f5f5e'; g.font = '300 28px "Restart Hard"'; g.fillText(rest, 170, y + 88);
   });
   boardTex.needsUpdate = true;
 }
 drawBoard();
 const lobbySignTex = canvasTex(768, 256, (g, w, h) => {
   g.fillStyle = '#f8f7f3'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, 18, h);
-  g.fillStyle = '#5f5f5e'; g.font = '300 52px Nexa'; g.fillText(T.UI_ROOM.replace('{n}', '1'), 70, 100);
-  g.fillStyle = '#1d1d1b'; g.font = '700 70px Nexa'; g.fillText(PLAN[1].name, 70, 190);
+  g.fillStyle = '#5f5f5e'; g.font = '300 52px "Restart Hard"'; g.fillText(T.UI_ROOM.replace('{n}', '1'), 70, 100);
+  g.fillStyle = '#1d1d1b'; g.font = '700 70px "Restart Hard"'; g.fillText(PLAN[1].name, 70, 190);
 });
 const tabletTex = canvasTex(512, 352, (g, w, h) => {
   const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#f24996'); gr.addColorStop(1, PINK); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#ffffff'; g.font = '700 64px Nexa'; g.textAlign = 'center'; g.fillText(T.M0_TABLET_T1, w / 2, h / 2 + 10);
-  g.font = '300 30px Nexa'; g.fillText(T.M0_TABLET_T2, w / 2, h / 2 + 60);
+  g.fillStyle = '#ffffff'; g.font = '700 64px "Restart Hard"'; g.textAlign = 'center'; g.fillText(T.M0_TABLET_T1, w / 2, h / 2 + 10);
+  g.font = '300 30px "Restart Hard"'; g.fillText(T.M0_TABLET_T2, w / 2, h / 2 + 60);
 });
 lobbyGltf.scene.position.x = LX;
 lobbyGltf.scene.traverse((o) => {
@@ -1669,13 +1669,13 @@ function drawWelcome() {
   const g = welcomeTex.image.getContext('2d'), w = 2048, h = 1152, k = WELCOME.k;
   const [lead, list = ''] = T.M0_SCREEN_T2.split(': '), items = list.split(' · ');
   g.globalAlpha = 1; g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, w, 16);
-  g.globalAlpha = Math.min(1, k); g.fillStyle = '#1d1d1b'; g.font = '700 104px Nexa'; g.fillText(T.M0_SCREEN_T1, 170, 250);
-  g.fillStyle = '#5f5f5e'; g.font = '300 46px Nexa'; g.fillText(lead + ':', 170, 380);
+  g.globalAlpha = Math.min(1, k); g.fillStyle = '#1d1d1b'; g.font = '700 104px "Restart Hard"'; g.fillText(T.M0_SCREEN_T1, 170, 250);
+  g.fillStyle = '#5f5f5e'; g.font = '300 46px "Restart Hard"'; g.fillText(lead + ':', 170, 380);
   items.forEach((t, i) => {
     const a = Math.max(0, Math.min(1, k - 1 - i * 0.9)), y = 470 + i * 112;
     g.globalAlpha = Math.min(1, k) * 0.9; g.fillStyle = '#eadfd8'; g.fillRect(170, y - 18, w - 340, 2);
     g.globalAlpha = a; g.fillStyle = PINK; g.beginPath(); g.arc(196, y + 42, 16, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#1d1d1b'; g.font = '300 54px Nexa'; g.fillText(t, 250 + (1 - a) * 30, y + 60);
+    g.fillStyle = '#1d1d1b'; g.font = '300 54px "Restart Hard"'; g.fillText(t, 250 + (1 - a) * 30, y + 60);
   });
   g.globalAlpha = 1; welcomeTex.needsUpdate = true;
 }
@@ -1791,19 +1791,19 @@ const NC = {}; // customer-world nodes by name
 const photoTex = (img, label, right) => canvasTex(1200, img && img.width / img.height > 1.6 ? 675 : 800, (g, w, h) => { // the wall photos: picture, dark band and name (feedback: "Hospital" on the right, the column hides the left)
   if (img) { const s = Math.max(w / img.width, h / img.height); g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); }
   const gr = g.createLinearGradient(0, h - 190, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.55)'); g.fillStyle = gr; g.fillRect(0, h - 190, w, 190);
-  g.fillStyle = '#ffffff'; g.font = '700 68px Nexa'; g.textBaseline = 'alphabetic'; g.textAlign = right ? 'right' : 'left'; g.fillText(label, right ? w - 60 : 60, h - 58);
+  g.fillStyle = '#ffffff'; g.font = '700 68px "Restart Hard"'; g.textBaseline = 'alphabetic'; g.textAlign = right ? 'right' : 'left'; g.fillText(label, right ? w - 60 : 60, h - 58);
 });
 const PHOTO_TEX = { hotel: photoTex(photoImgs[0], T.M2_PHOTO_1), office: photoTex(photoImgs[1], T.M2_PHOTO_2), hospital: photoTex(photoImgs[2], T.M2_PHOTO_3, true), restaurant: photoTex(photoImgs[3], T.M2_PHOTO_4) };
 const logoPrint = (w, h) => canvasTex(w, h, (g) => { g.fillStyle = '#f7f6f3'; g.fillRect(0, 0, w, h); const lw = w * 0.8, lh = lw * LOGO_AR; g.drawImage(logoImg, (w - lw) / 2, (h - lh) / 2, lw, lh); });
-const labelTexC = (text) => canvasTex(800, 200, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d1d1b'; g.font = `700 ${text.length > 16 ? 54 : 66}px Nexa`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4); });
+const labelTexC = (text) => canvasTex(800, 200, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d1d1b'; g.font = `700 ${text.length > 16 ? 54 : 66}px "Restart Hard"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4); });
 const certTex = canvasTex(420, 570, (g, w, h) => { // certificate in the display case: paper, frame line, gold seal
   g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9a34a'; g.lineWidth = 8; g.strokeRect(22, 22, w - 44, h - 44);
-  g.fillStyle = '#3b3b3b'; g.font = '700 40px Nexa'; g.textAlign = 'center'; g.fillText('CERTIFICATE', w / 2, 110);
+  g.fillStyle = '#3b3b3b'; g.font = '700 40px "Restart Hard"'; g.textAlign = 'center'; g.fillText('CERTIFICATE', w / 2, 110);
   g.fillStyle = '#9a9a9a'; for (let i = 0; i < 5; i++) g.fillRect(80, 160 + i * 34, w - 160, 8);
   const r = g.createRadialGradient(w / 2, 420, 10, w / 2, 420, 78); r.addColorStop(0, '#f3d27a'); r.addColorStop(1, '#c9962e'); g.fillStyle = r; g.beginPath(); g.arc(w / 2, 420, 72, 0, Math.PI * 2); g.fill();
 });
 const termScreenTex = canvasTex(960, 680, (g, w, h) => { // "Your feedback" with the magenta touch button
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d1d1b'; g.font = '700 92px Nexa'; g.textAlign = 'center'; g.fillText(T.M2_TERM_SCREEN, w / 2, 200);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#1d1d1b'; g.font = '700 92px "Restart Hard"'; g.textAlign = 'center'; g.fillText(T.M2_TERM_SCREEN, w / 2, 200);
   g.fillStyle = PINK; g.beginPath(); g.roundRect(300, 290, 360, 250, 40); g.fill();
   g.strokeStyle = '#ffffff'; g.lineWidth = 16; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); // a pointing hand, drawn as a simple line icon
   g.moveTo(470, 500); g.lineTo(450, 420); g.moveTo(470, 500); g.lineTo(560, 500); g.lineTo(575, 430); g.lineTo(545, 410); g.moveTo(470, 440); g.lineTo(470, 350); g.stroke();
@@ -2058,22 +2058,22 @@ function tearTowel3D(t) { // the sheet tears off at the slot and drops away
 }
 const HAND_SVG = '<svg viewBox="0 0 64 64" width="64" height="64"><path d="M26 30V10a5 5 0 0 1 10 0v16l12 3a6 6 0 0 1 4.5 7l-3 15a8 8 0 0 1-8 6H31a8 8 0 0 1-6.3-3L13 39a4.5 4.5 0 0 1 6.6-6.1z" fill="#ffffff" stroke="#1d1d1b" stroke-width="3" stroke-linejoin="round"/></svg>';
 function drawQuestion(g, w, h, st) { // first towel: question and the three estimates, printed on the paper
-  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 44px Nexa'; g.textBaseline = 'alphabetic';
+  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 44px "Restart Hard"'; g.textBaseline = 'alphabetic';
   let y = wrapText(g, T.M2_HYG_Q, pad, 92, w - pad * 2, 54) + 14; const regs = [];
   [1, 2, 3].forEach((k) => {
     const r = { id: k, x: pad, y, w: w - pad * 2, h: 96 }, ok = st.answered && k === 2, bad = st.answered && st.pick === k && k !== 2;
     g.fillStyle = ok ? 'rgba(46,139,87,0.16)' : bad ? 'rgba(192,57,43,0.14)' : st.hover === k ? 'rgba(225,0,125,0.08)' : 'rgba(255,255,255,0.55)';
     g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 16); g.fill();
     g.setLineDash(ok || bad ? [] : [10, 8]); g.lineWidth = ok || bad || st.hover === k ? 7 : 5; g.strokeStyle = ok ? '#2e8b57' : bad ? '#c0392b' : st.hover === k ? PINK : '#a39684'; g.stroke(); g.setLineDash([]);
-    g.fillStyle = ok ? '#1f6b41' : bad ? '#a0302a' : '#1d1d1b'; g.font = '700 54px Nexa'; g.textAlign = 'center'; g.fillText(T['M2_HYG_O' + k], w / 2, r.y + 66); g.textAlign = 'left';
+    g.fillStyle = ok ? '#1f6b41' : bad ? '#a0302a' : '#1d1d1b'; g.font = '700 54px "Restart Hard"'; g.textAlign = 'center'; g.fillText(T['M2_HYG_O' + k], w / 2, r.y + 66); g.textAlign = 'left';
     regs.push(r); y += r.h + 20;
   });
-  if (st.answered) { g.fillStyle = '#3b3b3b'; g.font = '300 34px Nexa'; wrapText(g, T.M2_HYG_RES, pad, y + 26, w - pad * 2, 44); }
+  if (st.answered) { g.fillStyle = '#3b3b3b'; g.font = '300 34px "Restart Hard"'; wrapText(g, T.M2_HYG_RES, pad, y + 26, w - pad * 2, 44); }
   return st.answered ? [] : regs;
 }
 function drawFacts(g, w, h, st) { // second towel: what sets Satino apart
-  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 46px Nexa'; let y = wrapText(g, T.M2_HYG_F_H, pad, 96, w - pad * 2, 56) + 24;
-  for (let f = 1; f <= (st.n ?? 3); f++) { g.fillStyle = PINK; g.beginPath(); g.arc(pad + 10, y - 13, 10, 0, 7); g.fill(); g.fillStyle = '#2b2b2b'; g.font = '300 38px Nexa'; y = wrapText(g, T['M2_HYG_F' + f], pad + 36, y, w - pad * 2 - 36, 48) + 26; }
+  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 46px "Restart Hard"'; let y = wrapText(g, T.M2_HYG_F_H, pad, 96, w - pad * 2, 56) + 24;
+  for (let f = 1; f <= (st.n ?? 3); f++) { g.fillStyle = PINK; g.beginPath(); g.arc(pad + 10, y - 13, 10, 0, 7); g.fill(); g.fillStyle = '#2b2b2b'; g.font = '300 38px "Restart Hard"'; y = wrapText(g, T['M2_HYG_F' + f], pad + 36, y, w - pad * 2 - 36, 48) + 26; }
   return [];
 }
 async function hygEnter(fly, review = false) {
@@ -2253,7 +2253,7 @@ SURF.M_marble_white = { r: 0.35, env: 0.9 };
 SURF.M_oak_light = { alb: 'oak', tint: true, nrm: ['oak', 0.5], r: 1, env: 0.4 };
 SURF.M_chair_fabric = { alb: 'fabric', tint: true, nrm: ['fabric', 0.7], r: 0.92, env: 0.15 };
 SURF.M_panel_white = { r: 0.8, env: 0.3 };
-const stmtTex = (lines) => canvasTex(340, 480, (g, w, h) => { g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h); g.fillStyle = '#e9e4dc'; for (let k = 0; k < 4; k++) g.fillRect(36, 120 + k * 46, w - 72, 10); g.fillStyle = PINK; g.font = '700 54px Nexa'; g.textAlign = 'center'; g.fillText(lines, w / 2, 80); });
+const stmtTex = (lines) => canvasTex(340, 480, (g, w, h) => { g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h); g.fillStyle = '#e9e4dc'; for (let k = 0; k < 4; k++) g.fillRect(36, 120 + k * 46, w - 72, 10); g.fillStyle = PINK; g.font = '700 54px "Restart Hard"'; g.textAlign = 'center'; g.fillText(lines, w / 2, 80); });
 const custTex = (k) => canvasTex(180, 240, (g, w, h) => { g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h); g.fillStyle = ['#d8c3a0', '#e07a2e', '#8a9a5b', '#b3164f'][k - 1]; g.beginPath(); g.arc(w / 2, 66, 34, 0, 7); g.fill(); g.fillStyle = '#d9d3c9'; for (let i = 0; i < 4; i++) g.fillRect(28, 128 + i * 24, w - 56, 9); });
 const bakedMatsS = [];
 stratGltf.scene.position.x = C3;
@@ -2313,8 +2313,8 @@ function lineLabel(i, w, h, sub) { // printed band of a pack: line colour, Satin
     g.fillStyle = L.col; g.fillRect(0, 0, w, h);
     const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(0,0,0,0.08)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     const lw = h * 1.1; g.drawImage(tinted(logoImg, TXT3[i], lw, lw * LOGO_AR), h * 0.16, h * 0.12);
-    g.fillStyle = TXT3[i]; g.font = `700 ${Math.round(h * 0.3)}px Nexa`; g.fillText(L.id, h * 0.16, h * 0.78);
-    if (sub) { g.font = `300 ${Math.round(h * 0.15)}px Nexa`; g.textAlign = 'right'; g.fillText(sub, w - h * 0.14, h * 0.3); }
+    g.fillStyle = TXT3[i]; g.font = `700 ${Math.round(h * 0.3)}px "Restart Hard"`; g.fillText(L.id, h * 0.16, h * 0.78);
+    if (sub) { g.font = `300 ${Math.round(h * 0.15)}px "Restart Hard"`; g.textAlign = 'right'; g.fillText(sub, w - h * 0.14, h * 0.3); }
   }, true);
 }
 function roll(pos, r, h, i, parent) { // a paper roll: paper body and the brown core
@@ -2380,35 +2380,109 @@ const SAMPLES = VIT_X.map((cx, i) => { const g = lgroup(lp(cx, VY3 - 0.02, FLOOR
   for (let k = 0; k < 7; k++) { const s = lbox(0.17, 0.2, 0.009, lp(0.25 + (rnd() - 0.5) * 0.01, -0.02, 0.005 + k * 0.0095), lmat({ color: k % 2 ? '#fbfbf9' : '#f4f4f1', roughness: 0.9 }), g); s.rotation.y = (rnd() - 0.5) * 0.06; }
 })();
 
-// HYGINITY towel dispenser (d2) as single parts: mounting plate, housing, paper, front cover – for the exploded view
-const XP = { parts: [], open: false, root: lgroup(lp(0.05, 3.2, 1.62)) };
+// ---------- HYGINITY dispensers, washbasin and tap: modelled live after the product photos (feedback Dec 17) ----------
+const clampv = (v, a) => Math.max(-a, Math.min(a, v));
+function roundBox(w, h, d, r, n = 24) { // rounded box with many vertices in the rounded zones, smooth normals
+  const g = new THREE.BoxGeometry(w, h, d, n, n, n), p = g.attributes.position, v = new V3(), c = new V3();
+  const half = [w / 2, h / 2, d / 2], inner = half.map((s) => Math.max(0, s - r));
+  const remap = (u, k) => { const a = Math.abs(u) / half[k], s = Math.sign(u); return s * (a <= 0.5 ? a / 0.5 * inner[k] : inner[k] + (a - 0.5) / 0.5 * (half[k] - inner[k])); };
+  for (let i = 0; i < p.count; i++) {
+    v.set(remap(p.getX(i), 0), remap(p.getY(i), 1), remap(p.getZ(i), 2));
+    c.set(clampv(v.x, inner[0]), clampv(v.y, inner[1]), clampv(v.z, inner[2]));
+    const nn = v.clone().sub(c); if (nn.lengthSq() > 1e-14) v.copy(c).add(nn.normalize().multiplyScalar(r));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); const m = mergeVertices(g, 1e-6); m.computeVertexNormals(); return m;
+}
+function lipify(geo, h, len, out, down = 0.01) { // the HYGINITY front: its lower edge sweeps forward (towards +z)
+  const p = geo.attributes.position, y0 = -h / 2 + len;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) { const s = (y0 - y) / len; p.setZ(i, p.getZ(i) + out * s * s); p.setY(i, y - down * s * s); p.setX(i, p.getX(i) * (1 + 0.05 * s * s)); } }
+  geo.computeVertexNormals(); return geo;
+}
+const HYM = {
+  front: new THREE.MeshPhysicalMaterial({ color: '#030304', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05, envMap: roomEnvS, envMapIntensity: 0.55 }),
+  body: new THREE.MeshStandardMaterial({ color: '#08090a', roughness: 0.5, envMap: roomEnvS, envMapIntensity: 0.6 }),
+  smoke: new THREE.MeshPhysicalMaterial({ color: '#4a4f57', roughness: 0.08, transparent: true, opacity: 0.55, envMap: roomEnvS, envMapIntensity: 1.2, depthWrite: false }),
+  dark: new THREE.MeshStandardMaterial({ color: '#232428', roughness: 0.4, envMap: roomEnvS, envMapIntensity: 0.7 }),
+  paper: new THREE.MeshStandardMaterial({ color: '#f5f3ee', roughness: 0.95, side: THREE.DoubleSide, envMap: roomEnvS, envMapIntensity: 0.5 }),
+  chrome: new THREE.MeshStandardMaterial({ color: '#e9ecef', metalness: 1, roughness: 0.1, envMap: roomEnvS, envMapIntensity: 1.3 }),
+  ceramic: new THREE.MeshPhysicalMaterial({ color: '#fbfbf9', roughness: 0.18, clearcoat: 0.6, clearcoatRoughness: 0.12, envMap: roomEnvS, envMapIntensity: 0.9 }),
+};
+const HY_LOGO = canvasTex(512, 160, (c, w, h) => { c.clearRect(0, 0, w, h); const lw = 400; c.drawImage(tinted(logoImg, '#8d9096', lw, lw * LOGO_AR), (w - lw) / 2, (h - lw * LOGO_AR) / 2); }, true);
+const WALL_SH = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(40,30,22,0.5)'); r.addColorStop(0.7, 'rgba(40,30,22,0.22)'); r.addColorStop(1, 'rgba(40,30,22,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }, true);
+function mesh(geo, mat, parent, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
+function hySheet(w, len, parent, x, y, z, tilt = 0.18) { // a paper towel hanging out of the slot, softly curved
+  const geo = new THREE.PlaneGeometry(w, len, 4, 8); geo.translate(0, -len / 2, 0); const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const t = -p.getY(i) / len; p.setZ(i, 0.025 * t * t + 0.004 * Math.sin(p.getX(i) * 40)); }
+  geo.computeVertexNormals(); const m = mesh(geo, HYM.paper, parent, x, y, z); m.rotation.x = tilt; return m;
+}
+// kind: 'S' folded towels, 'XL' Interfold XL, 'AC' AutoCut, 'SOAP'. Local frame: x width, y up, z out of the wall; origin at the back, centre height.
+const HY_DIMS = { S: [0.31, 0.38, 0.13], XL: [0.29, 0.56, 0.14], AC: [0.33, 0.4, 0.2], SOAP: [0.12, 0.25, 0.11] };
+function hyginity(kind, parts = null) {
+  const [w, h, d] = HY_DIMS[kind], g = new THREE.Group(), tf = kind === 'SOAP' ? 0.03 : 0.04, db = d - tf;
+  const grp = (k) => (parts ? parts[k] : g);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.12, h + 0.14), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false })); sh.position.set(0, -0.02, 0.002); g.add(sh);
+  const body = mesh(roundBox(w - 0.012, h - 0.012, db, 0.014), HYM.body, grp('body'), 0, 0, db / 2);
+  const band = mesh(roundBox(w - 0.006, h - 0.03, 0.024, 0.01), HYM.smoke, grp('body'), 0, 0.004, db - 0.006); band.renderOrder = 2;
+  const front = mesh(lipify(roundBox(w, h, tf, kind === 'SOAP' ? 0.014 : 0.02, 28), h, kind === 'XL' ? 0.17 : 0.13, kind === 'SOAP' ? 0.02 : 0.045), HYM.front, grp('front'), 0, 0, db + tf / 2);
+  const logo = mesh(new THREE.PlaneGeometry(w * 0.34, w * 0.34 * 0.32), new THREE.MeshStandardMaterial({ map: HY_LOGO, transparent: true, roughness: 0.4, envMap: roomEnvS }), grp('front'), 0, h / 2 - (kind === 'SOAP' ? 0.035 : 0.06), d + 0.0012);
+  mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 24), HYM.dark, grp('front'), 0, h / 2 + 0.001, db + tf * 0.4); // lock on top
+  if (kind === 'S' || kind === 'XL') hySheet(w * 0.55, 0.075, grp('paper'), 0, -h / 2 + 0.01, db + 0.012);
+  if (kind === 'AC') { mesh(roundBox(w * 0.64, 0.055, d * 0.7, 0.014), HYM.dark, grp('body'), 0, -h / 2 - 0.022, d * 0.35); hySheet(w * 0.5, 0.06, grp('paper'), 0, -h / 2 - 0.045, d * 0.55, 0.3); }
+  if (kind === 'SOAP') { mesh(roundBox(0.07, 0.028, 0.03, 0.01), HYM.dark, grp('front'), 0, -h / 2 + 0.01, d + 0.004); mesh(new THREE.CylinderGeometry(0.005, 0.004, 0.018, 16), HYM.dark, grp('body'), 0, -h / 2 - 0.01, db * 0.55); }
+  return { g, front, body, logo };
+}
+function placeHy(kind, x, y, z, rotY) { const H = hyginity(kind); H.g.position.copy(lp(x, y, z)); H.g.rotation.y = rotY; LIVE3.add(H.g); return H; }
+const HYW = [placeHy('S', 0.05, 2.45, 1.62, Math.PI / 2), placeHy('XL', 0.05, 3.2, 1.6, Math.PI / 2), placeHy('AC', 0.05, 3.86, 1.66, Math.PI / 2), placeHy('SOAP', 0.05, 4.45, 1.6, Math.PI / 2)];
+const WR_TOWEL = placeHy('S', 0.4, 1.62, 1.42, 0), WR_SOAP = placeHy('SOAP', 0.03, 1.28, 1.2, Math.PI / 2);
+// washbasin: ceramic with a real bowl, chrome tap and waste pipe
+const BASIN = new THREE.Group(); BASIN.position.copy(lp(0.03, 0.78, 0.9)); BASIN.rotation.y = Math.PI / 2; LIVE3.add(BASIN);
+(() => {
+  const W = 0.52, D = 0.42, H = 0.13, r = 0.05, s = new THREE.Shape();
+  s.moveTo(-W / 2 + r, 0); s.lineTo(W / 2 - r, 0); s.quadraticCurveTo(W / 2, 0, W / 2, r); s.lineTo(W / 2, D - r); s.quadraticCurveTo(W / 2, D, W / 2 - r, D); s.lineTo(-W / 2 + r, D); s.quadraticCurveTo(-W / 2, D, -W / 2, D - r); s.lineTo(-W / 2, r); s.quadraticCurveTo(-W / 2, 0, -W / 2 + r, 0);
+  const hole = new THREE.Path(); hole.absellipse(0, D * 0.57, 0.19, 0.145, 0, Math.PI * 2, true, 0); s.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: H - 0.02, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 5, curveSegments: 48 });
+  geo.rotateX(Math.PI / 2); // shape plane -> horizontal deck; extrusion goes down
+  const deck = mesh(geo, HYM.ceramic, BASIN, 0, -0.01, 0); deck.scale.z = 1; // depth axis: shape y -> local z
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), HYM.ceramic.clone()); bowl.material.side = THREE.BackSide;
+  bowl.material.color.set('#efeeea'); bowl.scale.set(0.19, 0.105, 0.145); bowl.position.set(0, -0.004, D * 0.57); BASIN.add(bowl);
+  mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.004, 32), HYM.chrome, BASIN, 0, -0.106, D * 0.57); // drain
+  mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.05, 32), HYM.chrome, BASIN, 0, 0.025, 0.06); // tap body
+  const spout = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(0, 0.045, 0.06), new V3(0, 0.15, 0.06), new V3(0, 0.12, 0.19)), 32, 0.011, 20), HYM.chrome); BASIN.add(spout);
+  mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 20), HYM.chrome, BASIN, 0, 0.115, 0.19);
+  const lever = mesh(roundBox(0.012, 0.012, 0.07, 0.005, 8), HYM.chrome, BASIN, 0.03, 0.06, 0.06); lever.rotation.set(0.5, 0.4, 0);
+  mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.2, 24), HYM.chrome, BASIN, 0, -0.21, D * 0.57); // waste pipe, bottle trap, pipe into the wall
+  mesh(roundBox(0.064, 0.11, 0.064, 0.03, 16), HYM.chrome, BASIN, 0, -0.35, D * 0.57);
+  const wp = mesh(new THREE.CylinderGeometry(0.016, 0.016, D * 0.57, 24), HYM.chrome, BASIN, 0, -0.33, D * 0.285); wp.rotation.x = Math.PI / 2;
+  const ro = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 32), HYM.chrome, BASIN, 0, -0.33, 0.005); ro.rotation.x = Math.PI / 2;
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.16, 0.5), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false })); sh.position.set(0, -0.15, 0.002); BASIN.add(sh);
+})();
+const BASIN_MESHES = []; BASIN.traverse((o) => { if (o.isMesh && o.material !== HYM.chrome && !o.material.isMeshBasicMaterial) BASIN_MESHES.push(o); });
+for (const n in NS) if (/^HYG3_disp_\d$/.test(n) || /^WRM_(basin|tap|drain|soap|towel)/.test(n)) NS[n].visible = false; // the baked versions are replaced
+
+// HYGINITY XL (d2) as single parts for the exploded view: mounting plate, housing, paper, front cover
+const XP = { parts: [], open: false, root: lgroup(lp(0.05, 3.2, 1.6)) };
 XP.root.visible = false;
 (() => {
-  const R0 = XP.root, part = () => { const g = lgroup(new V3(), R0); XP.parts.push(g); return g; };
+  const R0 = XP.root, part = () => { const g = lgroup(new V3(), R0); const f = new THREE.Group(); f.rotation.y = Math.PI / 2; g.add(f); XP.parts.push(g); return f; };
   const plate = part(); // 0: mounting plate with spirit level and click hooks
-  lbox(0.008, 0.3, 0.4, lp(0.004, 0, 0), lmat({ color: '#d3d6da', roughness: 0.4, metalness: 0.35 }), plate, 0.003);
-  lbox(0.008, 0.13, 0.03, lp(0.011, 0, 0.15), lmat({ color: '#2a2c30', roughness: 0.5 }), plate, 0.004);
-  const vial = lcyl(0.0075, 0.1, lp(0.016, 0, 0.15), new THREE.MeshPhysicalMaterial({ color: '#c6e85a', roughness: 0.15, transparent: true, opacity: 0.85, emissive: '#6f8f10', emissiveIntensity: 0.25 }), plate, 20); vial.rotation.x = Math.PI / 2;
-  const bub = new THREE.Mesh(new THREE.SphereGeometry(0.005, 16, 12), lmat({ color: '#ffffff', roughness: 0.2 })); bub.position.copy(lp(0.022, 0.004, 0.151)); plate.add(bub);
-  for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
-    lbox(0.022, 0.045, 0.016, lp(0.019, sy * 0.11, sz * 0.165), lmat({ color: '#45484d', roughness: 0.5 }), plate, 0.004);
-    const sc = lcyl(0.007, 0.004, lp(0.009, sy * 0.06, sz * 0.07), lmat({ color: '#2a2c30' }), plate, 16); sc.rotation.z = Math.PI / 2;
+  mesh(roundBox(0.24, 0.44, 0.008, 0.004, 10), new THREE.MeshStandardMaterial({ color: '#d3d6da', roughness: 0.4, metalness: 0.35, envMap: roomEnvS }), plate, 0, 0, 0.004);
+  mesh(roundBox(0.12, 0.028, 0.01, 0.005, 8), HYM.dark, plate, 0, 0.17, 0.012);
+  const vial = mesh(new THREE.CapsuleGeometry(0.0075, 0.08, 8, 20), new THREE.MeshPhysicalMaterial({ color: '#c6e85a', roughness: 0.15, transparent: true, opacity: 0.85, emissive: '#6f8f10', emissiveIntensity: 0.25 }), plate, 0, 0.17, 0.017); vial.rotation.z = Math.PI / 2;
+  mesh(new THREE.SphereGeometry(0.005, 16, 12), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 }), plate, 0.004, 0.171, 0.023);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    mesh(roundBox(0.045, 0.018, 0.022, 0.005, 8), HYM.dark, plate, sx * 0.09, sy * 0.19, 0.019);
+    const sc = mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.004, 16), HYM.dark, plate, sx * 0.05, sy * 0.08, 0.009); sc.rotation.x = Math.PI / 2;
   }
-  const shell = part(); // 1: housing, black ABS
-  lbox(0.05, 0.38, 0.5, lp(0.033, 0, 0), lmat({ color: '#1f2023', roughness: 0.55 }), shell, 0.014);
-  lbox(0.004, 0.3, 0.42, lp(0.059, 0, 0.01), lmat({ color: '#2b2d31', roughness: 0.6 }), shell);
+  const [w, h, d] = HY_DIMS.XL, tf = 0.04, db = d - tf;
+  const housing = part(); hyginityParts(housing, 'body');
   const paper = part(); // 2: folded hand towels, one sheet hanging out
-  const folds = canvasTex(64, 512, (c, w, h) => { c.fillStyle = '#f6f4ef'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(120,110,95,0.22)'; for (let y = 0; y < h; y += 9) c.fillRect(0, y, w, 1.5); }, true);
-  lbox(0.09, 0.26, 0.34, lp(0.1, 0, 0.03), lmat({ map: folds, roughness: 0.95 }), paper);
-  lbox(0.004, 0.2, 0.09, lp(0.14, 0, -0.18), lmat({ color: '#f6f4ef', roughness: 0.95 }), paper);
-  const cover = part(); // 3: front cover with window, lock and logo
-  lbox(0.075, 0.346, 0.5, lp(0.145, 0, 0), lmat({ color: '#f3f3f1', roughness: 0.32 }), cover, 0.03);
-  for (const sy of [-1, 1]) lbox(0.072, 0.018, 0.5, lp(0.144, sy * 0.181, 0), lmat({ color: '#1f2023', roughness: 0.5 }), cover, 0.006);
-  lbox(0.004, 0.014, 0.12, lp(0.183, 0, -0.07), new THREE.MeshPhysicalMaterial({ color: '#3a3d42', roughness: 0.1, transparent: true, opacity: 0.8 }), cover);
-  const lock = lcyl(0.011, 0.006, lp(0.15, 0, 0.251), lmat({ color: '#8e9399', roughness: 0.3, metalness: 0.6 }), cover, 24);
-  const logo = canvasTex(512, 128, (c, w, h) => { c.clearRect(0, 0, w, h); const lw = 300; c.drawImage(tinted(logoImg, PINK, lw, lw * LOGO_AR), (w - lw) / 2, (h - lw * LOGO_AR) / 2); }, true);
-  const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.0325), lmat({ map: logo, transparent: true })); lg.position.copy(lp(0.1828, 0, -0.19)); lg.rotation.y = Math.PI / 2; cover.add(lg);
-  XP.meshes = XP.parts.map((p) => { const out = []; p.traverse((o) => { if (o.isMesh) out.push(o); }); return out; });
+  const folds = canvasTex(64, 512, (c, ww, hh) => { c.fillStyle = '#f6f4ef'; c.fillRect(0, 0, ww, hh); c.fillStyle = 'rgba(120,110,95,0.22)'; for (let y = 0; y < hh; y += 9) c.fillRect(0, y, ww, 1.5); }, true);
+  mesh(new THREE.BoxGeometry(0.22, 0.38, 0.075), new THREE.MeshStandardMaterial({ map: folds, roughness: 0.95, envMap: roomEnvS, envMapIntensity: 0.5 }), paper, 0, 0.03, db * 0.5);
+  hySheet(0.16, 0.1, paper, 0, -0.16, db * 0.5 + 0.03, 0.1);
+  const cover = part(); hyginityParts(cover, 'front');
+  function hyginityParts(target, which) { const H = hyginity('XL', { body: which === 'body' ? target : new THREE.Group(), front: which === 'front' ? target : new THREE.Group(), paper: new THREE.Group() }); }
+  XP.meshes = XP.parts.map((p) => { const out = []; p.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) out.push(o); }); return out; });
 })();
 const XP_OFF = [0, 0.17, 0.37, 0.6]; // exploded: each part moves away from the wall
 const XP_REASON = [1, 3, 2, 0]; // part -> reason: plate = easy handling, housing = sustainability, paper = hygiene, cover = design
@@ -2418,11 +2492,11 @@ function explode(on, dur = 1.3) {
     XP.parts.forEach((p, k) => { gsap.killTweensOf(p.position); gsap.to(p.position, { x: on ? XP_OFF[k] : 0, y: 0, duration: dur, delay: (on ? k : 3 - k) * 0.12, ease: 'power3.inOut', onComplete: k === (on ? 3 : 0) ? res : undefined }); });
   });
 }
-function swapDispenser(live) { // the baked dispenser d2 and its live twin
-  NS.HYG3_disp_2.visible = !live; XP.root.visible = live;
+function swapDispenser(live) { // the XL dispenser on the wall and its twin made of single parts
+  HYW[1].g.visible = !live; XP.root.visible = live; HYW[2].g.visible = HYW[3].g.visible = !live; // the neighbours step aside for the exploded view
   if (!live) { XP.parts.forEach((p) => { gsap.killTweensOf(p.position); p.position.set(0, 0, 0); }); XP.open = false; markPart(-1); }
 }
-function markPart(k) { XP.meshes.forEach((ms, j) => ms.forEach((m) => { if (m.material.emissive && !m.material.transparent) { m.material.emissive.set(j === k ? PINK : '#000000'); m.material.emissiveIntensity = j === k ? 0.07 : 0; } })); }
+function markPart(k) { XP.meshes.forEach((ms, j) => ms.forEach((m) => { if (m.material.emissive && !m.material.transparent) { m.material.emissive.set(j === k ? PINK : '#000000'); m.material.emissiveIntensity = j === k ? 0.035 : 0; } })); }
 
 // brochures of the four lines on the table, a customer flyer above them
 const TABZ = 0.7775, BRO = { w: 0.19, d: 0.27, y: 2.36, xs: [-0.36, -0.12, 0.12, 0.36] };
@@ -2440,9 +2514,9 @@ function brochureTex(i) {
       g.fillStyle = PAPER3[i]; g.beginPath(); g.ellipse(x, y - 60, r, 18, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 2; g.stroke();
       g.fillStyle = '#7b6247'; g.beginPath(); g.ellipse(x, y - 60, 26, 8, 0, 0, 7); g.fill();
     }
-    g.fillStyle = TXT3[i]; g.font = '700 104px Nexa'; g.fillText(L.id, 56, h * 0.5 - 44);
-    g.fillStyle = '#1d1d1b'; g.font = '700 52px Nexa'; let y = wrap(g, T[L.tag], 56, h * 0.5 + 100, w - 100, 64);
-    g.fillStyle = '#6b6b6b'; g.font = '300 42px Nexa'; wrap(g, T[L.raw], 56, y + 40, w - 100, 52);
+    g.fillStyle = TXT3[i]; g.font = '700 104px "Restart Hard"'; g.fillText(L.id, 56, h * 0.5 - 44);
+    g.fillStyle = '#1d1d1b'; g.font = '700 52px "Restart Hard"'; let y = wrap(g, T[L.tag], 56, h * 0.5 + 100, w - 100, 64);
+    g.fillStyle = '#6b6b6b'; g.font = '300 42px "Restart Hard"'; wrap(g, T[L.raw], 56, y + 40, w - 100, 52);
     g.fillStyle = L.col; g.fillRect(56, h - 90, 120, 12);
   }, true);
 }
@@ -2464,9 +2538,9 @@ function flyerTex(s) {
     g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h);
     const img = sitPhotos[s], pw = 640; if (img) { const sc = Math.max(pw / img.width, h / img.height); g.save(); g.beginPath(); g.rect(0, 0, pw, h); g.clip(); g.drawImage(img, (pw - img.width * sc) / 2, (h - img.height * sc) / 2, img.width * sc, img.height * sc); g.restore(); }
     g.fillStyle = PINK; g.fillRect(pw, 0, 14, h);
-    g.fillStyle = PINK; g.font = '700 38px Nexa'; g.fillText(T.M3_TAB_REQ.toUpperCase(), pw + 70, 120);
-    g.fillStyle = '#6b6b6b'; g.font = '300 40px Nexa'; g.fillText(T.M3_TAB_N.replace('{i}', String(s + 1)) + ' · ' + T['M3_TAB_W' + (s + 1)], pw + 70, 180);
-    g.fillStyle = '#1d1d1b'; g.font = '700 76px Nexa'; wrap(g, T[S_.q], pw + 70, 320, w - pw - 120, 94);
+    g.fillStyle = PINK; g.font = '700 38px "Restart Hard"'; g.fillText(T.M3_TAB_REQ.toUpperCase(), pw + 70, 120);
+    g.fillStyle = '#6b6b6b'; g.font = '300 40px "Restart Hard"'; g.fillText(T.M3_TAB_N.replace('{i}', String(s + 1)) + ' · ' + T['M3_TAB_W' + (s + 1)], pw + 70, 180);
+    g.fillStyle = '#1d1d1b'; g.font = '700 76px "Restart Hard"'; wrap(g, T[S_.q], pw + 70, 320, w - pw - 120, 94);
   }, true);
 }
 function makeFlyer(s) {
@@ -2499,9 +2573,9 @@ const dispView = () => sideView(bw(0.36, 3.2, 1.6), new V3(0.53, 0.15, 0.85), 1.
 const tableView = () => sideView(bw(4.05, 2.555, TABZ), new V3(0, 1.75, 1), 0.8, 0.13);
 const sboardView = () => ({ target: bw(5.5, 6, 1.69), dir: new V3(0, 0.08, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.55) });
 Object.assign(OBJ, {
-  washroom: { spot: bw(1.3, 1.1, 0), yaw: Math.atan2(-1, 0.1), meshes: stratMeshes(['WRM_']), glow: stratMeshes(['WRM_basin', 'WRM_towel_body', 'WRM_soap_body']), view: washView, enter: washEnter, review: (fly) => washEnter(fly, true), hide: () => charMeshes() },
+  washroom: { spot: bw(1.3, 1.1, 0), yaw: Math.atan2(-1, 0.1), meshes: [...stratMeshes(['WRM_']), ...BASIN_MESHES, WR_TOWEL.front, WR_SOAP.front], glow: [...BASIN_MESHES, WR_TOWEL.front, WR_SOAP.front], view: washView, enter: washEnter, review: (fly) => washEnter(fly, true), hide: () => charMeshes() },
   vitrines: { spot: bw(2.05, 4.75, 0), yaw: Math.PI, meshes: stratMeshes(['VIT']), glow: stratMeshes(['VIT1_top', 'VIT2_top', 'VIT3_top', 'VIT4_top', 'VIT1_base', 'VIT2_base', 'VIT3_base', 'VIT4_base']), view: vitView, enter: vitEnter, review: (fly) => vitEnter(fly, true), hide: () => [...charMeshes(), ...tableMeshes] },
-  dispwall: { spot: bw(1.0, 3.45, 0), yaw: -Math.PI / 2, meshes: stratMeshes(['HYG3_']), glow: stratMeshes(['HYG3_d1_front', 'HYG3_d2_front', 'HYG3_d3_front', 'HYG3_d4_front']), view: dispView, enter: dispEnter, review: (fly) => dispEnter(fly, true), hide: () => charMeshes() },
+  dispwall: { spot: bw(1.0, 3.45, 0), yaw: -Math.PI / 2, meshes: [...stratMeshes(['HYG3_']), ...HYW.flatMap((H) => [H.front, H.body])], glow: HYW.map((H) => H.front), view: dispView, enter: dispEnter, review: (fly) => dispEnter(fly, true), hide: () => charMeshes() },
   table: { spot: bw(4.05, 1.25, 0), yaw: Math.PI, meshes: stratMeshes(['TAB_']), glow: stratMeshes(['TAB_top', 'TAB_edge']), view: tableView, enter: tableEnter, review: (fly) => tableEnter(fly, true), hide: () => charMeshes() },
   sboard: { spot: bw(5.22, 5.0, 0), yaw: Math.PI, meshes: stratMeshes(['BRD3_']), glow: stratMeshes(['BRD3_frame_']), view: sboardView, enter: sboardEnter, review: (fly) => sboardEnter(fly, true), hide: () => [...charMeshes(), ...tableMeshes] },
 });
@@ -2519,10 +2593,10 @@ for (const id of ['M3_ROOM_01', 'M3_WRM_01', 'M3_WRM_02', 'M3_VIT_01', 'M3_VIT_0
 // Station 1: the sample washroom – four points; the camera moves to each product, its text pops up, "back" returns
 // ----------------------------------------------------------------------
 const WRM_PROD = [ // hotspot, camera target, view height, view direction – paper, soap, dispenser, services
-  { spot: bw(0.42, 1.5, 1.1), t: bw(0.4, 1.55, 1.26), h: 0.85, dir: new V3(0.75, 0.3, 1) },
-  { spot: bw(0.16, 1.28, 1.24), t: bw(0.09, 1.28, 1.17), h: 0.62, dir: new V3(1, 0.25, 0.5) },
-  { spot: bw(0.42, 1.52, 1.58), t: bw(0.4, 1.58, 1.4), h: 0.95, dir: new V3(0.7, 0.22, 1) },
-  { spot: bw(0.36, 0.7, 0.93), t: bw(0.24, 0.82, 1.1), h: 1.3, dir: new V3(1, 0.3, 0.55) },
+  { spot: bw(0.4, 1.47, 1.17), t: bw(0.4, 1.55, 1.3), h: 0.7, dir: new V3(0.75, 0.3, 1) },
+  { spot: bw(0.16, 1.28, 1.26), t: bw(0.09, 1.28, 1.2), h: 0.55, dir: new V3(1, 0.25, 0.5) },
+  { spot: bw(0.4, 1.47, 1.52), t: bw(0.4, 1.58, 1.42), h: 0.75, dir: new V3(0.7, 0.22, 1) },
+  { spot: bw(0.3, 0.78, 0.93), t: bw(0.26, 0.82, 1.05), h: 1.15, dir: new V3(1, 0.45, 0.55) },
 ];
 const WR = { opened: new Set() };
 async function washEnter(fly, review = false) {
@@ -2752,8 +2826,8 @@ const TOUR = [ // statement, camera, where the talker hangs
   { k: 1, view: vitStop(2), at: () => bw(VIT_X[2] + 0.39, 5.47, 1.12) },
   { k: 2, view: vitStop(1), at: () => bw(VIT_X[1] + 0.39, 5.47, 1.12) },
   { k: 3, view: vitStop(0), at: () => bw(VIT_X[0] + 0.39, 5.47, 1.12) },
-  { k: 5, view: dispStop(2.45), at: () => bw(0.24, 2.64, 1.55) },
-  { k: 6, view: dispStop(3.86), at: () => bw(0.19, 3.95, 1.6) },
+  { k: 5, view: dispStop(2.45), at: () => bw(0.2, 2.64, 1.55) },
+  { k: 6, view: dispStop(3.86), at: () => bw(0.25, 4.06, 1.6) },
 ];
 async function sboardEnter(fly, review = false) {
   await fly; if (station !== 'sboard') return;
