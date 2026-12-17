@@ -12,7 +12,7 @@ Open `index.html` in a browser via the Pages link – there is nothing to instal
 | `textures/` | Material surfaces such as wood, stone tiles, plaster, leather, fabric (`.webp`) |
 | `audio/` | English narration (`.mp3`) |
 | `video/` | Satino brand video for the lobby screen |
-| `fonts/` | Restart Hard, the Satino brand font (from the department) |
+| `fonts/` | Restart Hard, the Satino brand font (department OTFs converted to hinted woff2) |
 | `texts.json` | All on-screen and narration texts in one place |
 | `ASSETS.sha256` | Checksums, to verify every file is unchanged |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are |

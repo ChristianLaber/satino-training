@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Satino brand training – prototype</title>
 <style>
-@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Regular.otf'); font-weight: 300 400; } /* Satino brand font; light texts use Regular so they stay crisp */
-@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Medium.otf'); font-weight: 500; }
-@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-SemiBold.otf'); font-weight: 600 700; }
-@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Bold.otf'); font-weight: 800 900; }
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Regular.woff2') format('woff2'); font-weight: 300 400; } /* Satino brand font (hinted woff2 made from the department's OTF files); light texts use Regular so they stay crisp */
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Medium.woff2') format('woff2'); font-weight: 500; }
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-SemiBold.woff2') format('woff2'); font-weight: 600 700; }
+@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Bold.woff2') format('woff2'); font-weight: 800 900; }
 :root { --pink: #e1007d; --pink2: #f24996; --pink4: #ffd7eb; --ink: #1d1d1b; --grey: #5f5f5e; --paper: #fbfaf7; --ease: cubic-bezier(0.22, 1, 0.36, 1); }
 html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #f1eeea;
-  font-family: 'Restart Hard', Arial, sans-serif; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; color: var(--ink); line-height: normal; user-select: none; -webkit-user-select: none; }
+  font-family: 'Restart Hard', Arial, sans-serif; color: var(--ink); line-height: normal; user-select: none; -webkit-user-select: none; }
 #stage canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: block; }
 .hidden { display: none !important; }
 .fade { transition: opacity 0.45s var(--ease); }
@@ -256,7 +256,8 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 .m3lbtn::before { content: ''; position: absolute; left: 14px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--c); }
 .m3lbtn:hover:not(:disabled) { background: #fff; transform: translateY(-2px); }
 .m3lbtn.ok { background: #e6f2e8; border-color: #2e8b57; } .m3lbtn.bad { background: #fbe9e7; border-color: #c0392b; } .m3lbtn:disabled:not(.ok):not(.bad) { opacity: 0.5; }
-.m3stmt { position: absolute; border: 0; border-radius: 6px; background: #fbfaf6; padding: 16px 14px; font-family: inherit; font-size: 20px; font-weight: 300; line-height: 1.32; color: #1d1d1b; text-align: left; cursor: pointer; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12); display: flex; flex-direction: column; justify-content: center; }
+.crisp { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; } .crisp span { position: absolute; white-space: pre; }
+.m3stmt { box-sizing: border-box; position: absolute; border: 0; border-radius: 6px; background: #fbfaf6; padding: 16px 14px; font-family: inherit; font-size: 20px; font-weight: 300; line-height: 1.32; color: #1d1d1b; text-align: left; cursor: pointer; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12); display: flex; flex-direction: column; justify-content: center; }
 .m3stmt em { position: absolute; right: 10px; top: 8px; font-style: normal; font-size: 30px; font-weight: 700; }
 .m3stmt.sel { box-shadow: 0 0 0 5px var(--pink), 0 6px 14px rgba(225, 0, 125, 0.3); }
 .m3stmt.true { box-shadow: 0 0 0 5px #2e8b57; } .m3stmt.true em { color: #2e8b57; }

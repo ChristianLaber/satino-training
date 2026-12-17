@@ -56,9 +56,18 @@ function canvasTex(w, h, draw, flip = false) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); draw(g, w, h);
   const t = new THREE.CanvasTexture(c); t.flipY = flip; t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.userData.text = true;
   return t;
 }
+// Printed text in the 3D scene: sample one mip level sharper than WebGL would (text on paper, screens, brochures stays crisp at small sizes)
+const TEXT_BIAS = '-1.0';
+function textBias(sh, mt) {
+  if (mt.map?.userData?.text) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', `texture2D( map, vMapUv, ${TEXT_BIAS} )`));
+  if (mt.emissiveMap?.userData?.text) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', THREE.ShaderChunk.emissivemap_fragment.replace('texture2D( emissiveMap, vEmissiveMapUv )', `texture2D( emissiveMap, vEmissiveMapUv, ${TEXT_BIAS} )`));
+}
+const textKey = (mt) => (mt.map?.userData?.text ? 'T' : '') + (mt.emissiveMap?.userData?.text ? 'E' : '');
+THREE.Material.prototype.onBeforeCompile = function (sh) { textBias(sh, this); };
+THREE.Material.prototype.customProgramCacheKey = function () { return 'tb' + textKey(this); };
 function wrapLines(g, text, maxW) {
   const words = text.split(' '); const lines = []; let line = '';
   for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
@@ -256,7 +265,7 @@ function bakedMat(m, lm, map, white, box = ENV_BOX) {
   if (s.rgh) p.roughnessMap = TX[s.rgh + '_rough'];
   const mt = new THREE.MeshStandardMaterial(p);
   mt.userData.env = s.env ?? 0.6; mt.userData.box = box;
-  mt.onBeforeCompile = patchBaked; mt.customProgramCacheKey = () => 'baked-box-1';
+  mt.onBeforeCompile = (sh, r) => { patchBaked.call(mt, sh, r); textBias(sh, mt); }; mt.customProgramCacheKey = () => 'baked-box-1' + textKey(mt);
   return mt;
 }
 const bakedMats = [], bakedMatsA = [];
@@ -399,7 +408,7 @@ const coverMat = new THREE.MeshStandardMaterial({ map: coverTex, roughnessMap: c
 const edgeMat = new THREE.MeshStandardMaterial({ map: edgeTex, roughness: 0.9 });
 
 // page canvases: static left/right and the two faces of the turning leaf
-function pageCanvas() { const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return { c, g: c.getContext('2d'), t }; }
+function pageCanvas() { const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.userData.text = true; return { c, g: c.getContext('2d'), t }; }
 const PG = { L: pageCanvas(), R: pageCanvas(), F: pageCanvas(), B: pageCanvas() };
 PG.B.t.wrapS = THREE.RepeatWrapping; PG.B.t.repeat.x = -1; PG.B.t.offset.x = 1; // back of the leaf is seen mirrored
 
@@ -1100,7 +1109,63 @@ function feedback(title, lines = [], kind = '') { // short feedback card above t
   const c = el('div', 'fbcard ' + kind + (side ? ' side' : '') + (top ? ' top' : '')); c.append(el('b', null, title)); for (const l of lines) c.append(el('p', null, l));
   closeUI.append(c); gsap.fromTo(c, { opacity: 0, y: 12, xPercent: side ? 0 : -50 }, { opacity: 1, y: 0, xPercent: side ? 0 : -50, duration: 0.35, ease: 'power2.out' });
 }
-function clearCloseUI() { closeUI.innerHTML = ''; delete closeUI.dataset.fb; clearTimeout(fbTimer); }
+function clearCloseUI() { closeUI.innerHTML = ''; delete closeUI.dataset.fb; clearTimeout(fbTimer); for (const p of [...CRISP]) crispOff(p); }
+
+// ----------------------------------------------------------------------
+// Crisp print: text on 3D paper (brochures, flyers, paper towels) is shown as real HTML text laid exactly over the surface.
+// The canvas records every fillText; while a close-up shows the surface, the canvas leaves the text out and HTML takes over.
+// ----------------------------------------------------------------------
+const CRISP = [];
+const measureCtx = document.createElement('canvas').getContext('2d');
+function textRec(g) {
+  const fill = g.fillText.bind(g), rec = { items: [], hide: false };
+  g.fillText = (t, x, y, mw) => {
+    const m = g.getTransform(), plain = m.isIdentity && typeof g.fillStyle === 'string';
+    if (plain) rec.items.push({ t: String(t), x, y, font: g.font, col: g.fillStyle, al: g.textAlign, a: g.globalAlpha });
+    if (!rec.hide || !plain) fill(t, x, y, mw);
+  };
+  return rec;
+}
+function recTex(w, h, draw, flip = true) { // a printed canvas whose text can switch to crisp HTML (draw(true) leaves the text out)
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), rec = textRec(g);
+  const tex = new THREE.CanvasTexture(c); tex.flipY = flip; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO; tex.userData.text = true;
+  const R = { c, g, rec, tex, w, h, draw: (hide = false) => { rec.hide = hide; rec.items = []; g.clearRect(0, 0, w, h); draw(g, w, h); tex.needsUpdate = true; } };
+  R.draw(false); return R;
+}
+function crispFill(p) { // (re)build the HTML text from the recorded items, in canvas pixels
+  p.el.innerHTML = '';
+  for (const it of p.rec.items) {
+    measureCtx.font = it.font; const m = measureCtx.measureText(it.t), asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
+    let x = it.x; if (it.al === 'center') x -= m.width / 2; else if (it.al === 'right' || it.al === 'end') x -= m.width;
+    const sp = document.createElement('span'); sp.textContent = it.t;
+    Object.assign(sp.style, { font: it.font, color: it.col, opacity: it.a, left: x + 'px', top: it.y - asc + 'px', lineHeight: asc + desc + 'px' });
+    p.el.append(sp);
+  }
+}
+function cornerIdx(geo, flipY) { // vertices at the canvas corners: top left, top right, bottom left
+  const uv = geo.attributes.uv, top = flipY ? 1 : 0, want = [[0, top], [1, top], [0, 1 - top]];
+  return want.map(([u, v]) => { let best = 0, bd = 1e9; for (let i = 0; i < uv.count; i++) { const d = (uv.getX(i) - u) ** 2 + (uv.getY(i) - v) ** 2; if (d < bd) { bd = d; best = i; } } return best; });
+}
+function crispOn(mesh, rec, cw, ch, flipY = true) {
+  const old = CRISP.find((p) => p.mesh === mesh); if (old) crispOff(old);
+  const el = document.createElement('div'); el.className = 'crisp'; Object.assign(el.style, { width: cw + 'px', height: ch + 'px' });
+  const p = { mesh, rec, cw, ch, idx: cornerIdx(mesh.geometry, flipY), el, last: '' };
+  crispFill(p); closeUI.prepend(el); CRISP.push(p); updateCrisp(); return p;
+}
+function crispOff(p) { if (!p) return; p.el.remove(); const i = CRISP.indexOf(p); if (i >= 0) CRISP.splice(i, 1); }
+const _cv = new V3();
+function updateCrisp() {
+  if (!CRISP.length) return;
+  camera.updateMatrixWorld();
+  for (const p of CRISP) {
+    const pos = p.mesh.geometry.attributes.position; p.mesh.updateWorldMatrix(true, false);
+    const vis = p.mesh.visible && p.mesh.parent && (p.mesh.material.opacity ?? 1) > 0.5;
+    const [a, b, c] = p.idx.map((i) => { const v = _cv.fromBufferAttribute(pos, i).applyMatrix4(p.mesh.matrixWorld).project(camera); return [(v.x + 1) / 2 * 1920, (1 - v.y) / 2 * 1080]; });
+    const m = `matrix(${((b[0] - a[0]) / p.cw).toFixed(5)},${((b[1] - a[1]) / p.cw).toFixed(5)},${((c[0] - a[0]) / p.ch).toFixed(5)},${((c[1] - a[1]) / p.ch).toFixed(5)},${a[0].toFixed(2)},${a[1].toFixed(2)})`;
+    if (m !== p.last) { p.el.style.transform = m; p.last = m; }
+    p.el.style.visibility = vis ? '' : 'hidden';
+  }
+}
 let AC = null;
 const ac = () => (AC ||= new (window.AudioContext || window.webkitAudioContext)());
 function keyClick() { // typewriter key: short filtered noise burst
@@ -2007,9 +2072,10 @@ function paperCanvas() { // embossed paper towel: fine grain, quilted emboss, th
 function wrapText(g, text, x, y, maxW, lh) { const words = text.split(' '); let line = ''; for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { g.fillText(line, x, y); y += lh; line = w; } else line = t; } if (line) { g.fillText(line, x, y); y += lh; } return y; }
 function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and returns the clickable regions
   const base = paperCanvas(), c = document.createElement('canvas'); c.width = base.width; c.height = base.height; const g = c.getContext('2d');
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO;
-  const t = { c, g, tex, regions: [], hover: null, pull: 0, pulled: false };
-  t.redraw = (state) => { g.clearRect(0, 0, c.width, c.height); g.drawImage(base, 0, 0); t.regions = draw(g, c.width, c.height, state || {}) || []; tex.needsUpdate = true; };
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO; tex.userData.text = true;
+  const t = { c, g, tex, regions: [], hover: null, pull: 0, pulled: false, rec: textRec(g), crisp: null };
+  t.redraw = (state) => { t.rec.items = []; g.clearRect(0, 0, c.width, c.height); g.drawImage(base, 0, 0); t.regions = draw(g, c.width, c.height, state || {}) || []; tex.needsUpdate = true; if (t.crisp) crispFill(t.crisp); };
+  t.sharp = () => { t.rec.hide = true; t.redraw(); t.crisp = crispOn(t.mesh, t.rec, c.width, c.height); }; // fully out of the slot: the text becomes HTML
   t.redraw();
   const nx = 10, ny = 50, geo = new THREE.PlaneGeometry(TWL.W, TWL.L, nx, ny), uv = geo.attributes.uv;
   t.mat = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5, roughness: 0.95, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, envMap: roomEnvC, envMapIntensity: 0.55 });
@@ -2031,7 +2097,7 @@ function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and ret
 }
 function towelHit(t) { const h = ray.intersectObject(t.mesh); return h.length && h[0].uv ? h[0].uv : null; }
 function towelRegion(t) { const uv = towelHit(t); if (!uv) return null; const x = uv.x * TWL.CW, y = (1 - uv.y) * TWL.CH; const r = t.regions.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h); return r ? r.id : null; }
-function removeTowels() { if (TWS.off) TWS.off(); TWS.off = null; TWS.hand?.remove(); TWS.hand = null; for (const t of TWS.items) { scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mat.dispose(); t.tex.dispose(); } TWS.items = []; }
+function removeTowels() { if (TWS.off) TWS.off(); TWS.off = null; TWS.hand?.remove(); TWS.hand = null; for (const t of TWS.items) { crispOff(t.crisp); t.crisp = null; scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mat.dispose(); t.tex.dispose(); } TWS.items = []; }
 function pullTowel(t, onPulled) { // drag the sheet down (or click it): it comes out of the slot; a hand shows how
   const tab = 0.07, full = TWL.L;
   gsap.to({ v: 0 }, { v: tab, duration: 0.7, ease: 'power2.out', onUpdate() { t.set(this.targets()[0].v); } });
@@ -2047,12 +2113,13 @@ function pullTowel(t, onPulled) { // drag the sheet down (or click it): it comes
   };
   const finish = () => {
     if (t.pulled) return; t.pulled = true; off(); hand.remove(); cvs.style.cursor = '';
-    gsap.to({ v: t.pull }, { v: full, duration: 0.6, ease: 'power3.out', onUpdate() { t.set(this.targets()[0].v); }, onComplete: () => onPulled() });
+    gsap.to({ v: t.pull }, { v: full, duration: 0.6, ease: 'power3.out', onUpdate() { t.set(this.targets()[0].v); }, onComplete: () => { t.sharp(); onPulled(); } });
   };
   const off = () => { cvs.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
   cvs.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); TWS.off = off;
 }
 function tearTowel3D(t) { // the sheet tears off at the slot and drops away
+  if (t.crisp) { t.rec.hide = false; t.redraw(); crispOff(t.crisp); t.crisp = null; }
   const m = t.mesh, st = { y: 0, r: 0, o: 1 }, p0 = m.position.clone();
   return new Promise((res) => gsap.to(st, { y: -0.9, r: 0.25, o: 0, duration: 0.9, ease: 'power2.in', onUpdate: () => { m.position.set(p0.x, p0.y + st.y, p0.z); m.rotation.x = st.r; t.mat.opacity = st.o; }, onComplete: () => { scene.remove(m); res(); } }));
 }
@@ -2343,41 +2410,135 @@ VIT_X.forEach((cx, i) => {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0858, 0.0858, 0.07, 48, 1, true), lmat({ map: lineLabel(i, 1024, 140, ''), roughness: 0.6 })); band.material.map.wrapS = THREE.RepeatWrapping; band.material.map.repeat.set(2, 1); band.rotation.y = -0.9; hr.add(band);
 });
 
-// raw material samples on the floor of each vitrine (appear when the raw material is dropped in)
+// raw material samples on the floor of each vitrine (appear when the raw material is dropped in) – modelled after real bales, stalks and logs
 const SAMPLES = VIT_X.map((cx, i) => { const g = lgroup(lp(cx, VY3 - 0.02, FLOOR_Z)); g.visible = false; contact(0.62, 0.42, lp(0, 0, 0.002), g, 0.75); return g; });
-(() => { // 1 PureSoft: a bale of used cardboard
-  const g = SAMPLES[0], flutes = canvasTex(256, 64, (c, w, h) => { c.fillStyle = '#b08a5e'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(70,45,20,0.35)'; for (let x = 0; x < w; x += 6) c.fillRect(x, 0, 2, h); }, true);
-  const cols = ['#a9845a', '#b8946a', '#9c7a52', '#c29f73', '#ad8a60'];
-  for (let k = 0; k < 13; k++) { const s = lbox(0.4 + rnd() * 0.04, 0.3 + rnd() * 0.03, 0.015, lp((rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.02, 0.0075 + k * 0.0158), lmat({ color: cols[k % 5], map: flutes, roughness: 0.95 }), g); s.rotation.y = (rnd() - 0.5) * 0.07; }
-  for (const x of [-0.12, 0.12]) lbox(0.016, 0.335, 0.214, lp(x, 0, 0.105), lmat({ color: '#2f3a45', roughness: 0.6 }), g);
-})();
-(() => { // 2 GreenGrow: a bundle of miscanthus stalks, a few chopped pieces in front
-  const g = SAMPLES[1], N = 140, geo = new THREE.CylinderGeometry(0.0038, 0.0055, 1, 6); geo.translate(0, 0.5, 0);
-  const im = new THREE.InstancedMesh(geo, lmat({ roughness: 0.85 }), N), M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), cols = ['#c9ad6b', '#bfa15c', '#d3bb80', '#b39552', '#a8a05a'];
-  for (let k = 0; k < N; k++) {
-    const rr = 0.075 * Math.sqrt((k + 0.5) / N), a = k * 2.39996, x = rr * Math.cos(a), y = rr * Math.sin(a), len = 0.56 + rnd() * 0.14;
-    q.setFromEuler(new THREE.Euler(-y * 1.1, 0, -x * 1.1)); M.compose(lp(x, y, 0), q, new V3(1, len, 1)); im.setMatrixAt(k, M); im.setColorAt(k, c.set(cols[k % 5]));
+const hash3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x, y, z) => { // smooth value noise
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi, f = (t) => t * t * (3 - 2 * t), u = f(xf), v = f(yf), w = f(zf);
+  const L = (a, b, t) => a + (b - a) * t, h = (a, b, c) => hash3(xi + a, yi + b, zi + c);
+  return L(L(L(h(0, 0, 0), h(1, 0, 0), u), L(h(0, 1, 0), h(1, 1, 0), u), v), L(L(h(0, 0, 1), h(1, 0, 1), u), L(h(0, 1, 1), h(1, 1, 1), u), v), w);
+};
+function lumpy(geo, amp, freq) { // irregular surface: every vertex moves along its own position-based noise (shared edges stay closed)
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); p.setXYZ(i, x + amp * (vnoise(x * freq, y * freq, z * freq) - 0.5), y + amp * 0.6 * (vnoise(y * freq + 9, z * freq, x * freq) - 0.5), z + amp * (vnoise(z * freq + 3, x * freq, y * freq) - 0.5)); }
+  geo.computeVertexNormals(); return geo;
+}
+const texOf = (w, h, draw, rep = [1, 1]) => { const t = canvasTex(w, h, draw, true); t.userData.text = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); return t; };
+function strata(w, h, cols, extra) { // side of a pressed bale: many thin, slightly wavy layers
+  return [texOf(w, h, (g) => {
+    let y = 0; while (y < h) {
+      const th = 4 + rnd() * 13; g.fillStyle = cols[Math.floor(rnd() * cols.length)];
+      g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= w; x += 32) g.lineTo(x, y + Math.sin(x * 0.013 + y) * 2.5); for (let x = w; x >= 0; x -= 32) g.lineTo(x, y + th + Math.sin(x * 0.011 + y * 1.3) * 2.5); g.fill();
+      g.fillStyle = 'rgba(30,20,10,0.35)'; g.fillRect(0, y + th - 1, w, 1.2);
+      if (extra) extra(g, y, th, w);
+      y += th;
+    }
+    for (let k = 0; k < 2500; k++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.07)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+  }), texOf(w, h, (g) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); let y = 0; while (y < h) { const th = 4 + rnd() * 13; g.fillStyle = '#3a3a3a'; g.fillRect(0, y + th - 1.5, w, 2); g.fillStyle = '#a0a0a0'; g.fillRect(0, y + 1, w, 1); y += th; } })];
+}
+function bale(g, size, side, top, strapCol) { // pressed bale with straps, a little irregular
+  const [sx, sy, sz] = size, geo = lumpy(new THREE.BoxGeometry(sx, sz, sy, 20, 12, 16), 0.026, 7);
+  const sideM = lmat({ map: side[0], bumpMap: side[1], bumpScale: 2.5, roughness: 0.95 }), topM = lmat({ map: top[0], bumpMap: top[1], bumpScale: 2, roughness: 0.92 });
+  const m = new THREE.Mesh(geo, [sideM, sideM, topM, topM, sideM, sideM]); m.position.copy(lp(0, 0, sz / 2)); g.add(m);
+  const st = lmat({ color: strapCol, roughness: 0.35 });
+  for (const x of [-sx * 0.28, sx * 0.28]) {
+    lbox(0.018, sy + 0.03, 0.004, lp(x, 0, sz + 0.014), st, g); lbox(0.018, 0.004, sz + 0.012, lp(x, -sy / 2 - 0.015, sz / 2 + 0.004), st, g); lbox(0.018, 0.004, sz + 0.012, lp(x, sy / 2 + 0.015, sz / 2 + 0.004), st, g);
   }
-  g.add(im);
-  for (const z of [0.15, 0.36]) lcyl(0.079 + z * 0.06, 0.035, lp(0, 0, z), lmat({ color: '#6d5330', roughness: 0.9 }), g, 32);
-  for (let k = 0; k < 26; k++) { const p = lcyl(0.004, 0.04, lp(0.12 + (rnd() - 0.5) * 0.16, -0.1 + (rnd() - 0.5) * 0.1, 0.004 + rnd() * 0.008), lmat({ color: cols[k % 5] }), g, 6); p.rotation.set(Math.PI / 2, rnd() * 3, 0); }
+}
+(() => { // 1 PureSoft: a bale of used, unbleached cardboard
+  const browns = ['#8d7253', '#9b7d5b', '#a88a66', '#7e664c', '#b09372', '#94795a', '#6f5a43', '#8f877a', '#a58f73'];
+  const side = strata(1024, 512, browns, (g, y, th, w) => { // corrugation in some layers, printed scraps
+    if (th > 9 && rnd() < 0.55) { g.strokeStyle = 'rgba(60,38,18,0.45)'; g.lineWidth = 1.2; g.beginPath(); for (let x = 0; x < w; x += 7) g.arc(x + 3.5, y + th - 2, 3.5, Math.PI, 0); g.stroke(); }
+    if (rnd() < 0.12) { g.fillStyle = ['#2c4a7a', '#8a3a2e', '#2b2b2b', '#d9d2c4'][Math.floor(rnd() * 4)]; g.globalAlpha = 0.7; g.fillRect(rnd() * w, y + 1, 30 + rnd() * 120, th - 2); g.globalAlpha = 1; }
+    if (rnd() < 0.35) { g.fillStyle = 'rgba(25,15,5,0.55)'; const x = rnd() * w; g.fillRect(x, y + 1, 20 + rnd() * 90, th * 0.6); } // gaps between crushed boxes
+  });
+  const top = [texOf(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#b48b5e'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 14; k++) { g.fillStyle = ['#a77c50', '#bf9768', '#9c7550', '#c9a272'][k % 4]; g.save(); g.translate(rnd() * w, rnd() * h); g.rotate((rnd() - 0.5) * 0.6); g.fillRect(-200, -120, 300 + rnd() * 250, 160 + rnd() * 200); g.restore(); }
+    g.strokeStyle = 'rgba(70,45,20,0.35)'; g.lineWidth = 3; for (let k = 0; k < 10; k++) { g.beginPath(); g.moveTo(rnd() * w, rnd() * h); g.lineTo(rnd() * w, rnd() * h); g.stroke(); }
+    g.fillStyle = 'rgba(225,205,160,0.75)'; g.save(); g.translate(w * 0.55, h * 0.4); g.rotate(0.15); g.fillRect(-300, -26, 600, 52); g.restore(); // packing tape
+    g.fillStyle = 'rgba(40,40,40,0.75)'; for (let k = 0; k < 4; k++) { const x = 120 + rnd() * 700, y = 120 + rnd() * 700; g.fillRect(x, y, 70, 12); g.fillRect(x, y + 22, 50, 12); g.beginPath(); g.moveTo(x + 100, y + 40); g.lineTo(x + 120, y); g.lineTo(x + 140, y + 40); g.fill(); }
+    for (let k = 0; k < 9000; k++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+  }), texOf(256, 256, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); for (let k = 0; k < 2000; k++) { g.fillStyle = rnd() < 0.5 ? '#707070' : '#909090'; g.fillRect(rnd() * w, rnd() * h, 3, 3); } })];
+  bale(SAMPLES[0], [0.42, 0.31, 0.25], side, top, '#2d3f57');
+  const flute = side[0], flap = lmat({ map: flute, roughness: 0.95, side: THREE.DoubleSide }); // flaps of crushed boxes sticking out of the bale
+  for (let k = 0; k < 12; k++) {
+    const sideK = k % 4, wv = 0.06 + rnd() * 0.08, z = 0.03 + rnd() * 0.19, m = new THREE.Mesh(lumpy(new THREE.BoxGeometry(wv, 0.004, 0.05 + rnd() * 0.04, 4, 1, 3), 0.006, 40), flap);
+    const [ox, oy] = [[0.21, (rnd() - 0.5) * 0.24], [-0.21, (rnd() - 0.5) * 0.24], [(rnd() - 0.5) * 0.36, -0.155], [(rnd() - 0.5) * 0.36, 0.155]][sideK];
+    m.position.copy(lp(ox * 1.03, oy * 1.03, z)); m.rotation.set((rnd() - 0.5) * 0.5, sideK < 2 ? Math.PI / 2 + (rnd() - 0.5) * 0.6 : (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.4); SAMPLES[0].add(m);
+  }
 })();
 (() => { // 3 HiCycle: a bale of bleached recycled paper
-  const g = SAMPLES[2], tex = canvasTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#e9e8e3'; c.fillRect(0, 0, w, h);
-    for (let k = 0; k < 420; k++) { const x = rnd() * w, y = rnd() * h, ww = 20 + rnd() * 70, hh = 8 + rnd() * 26; c.save(); c.translate(x, y); c.rotate((rnd() - 0.5) * 1.2); c.fillStyle = ['#f7f7f3', '#efefea', '#e2e2dc', '#f3f1ec', '#e8eef2'][k % 5]; c.fillRect(-ww / 2, -hh / 2, ww, hh); c.fillStyle = 'rgba(60,60,60,0.18)'; for (let l = 0; l < hh / 6 - 1; l++) c.fillRect(-ww / 2 + 3, -hh / 2 + 4 + l * 6, ww * (0.4 + rnd() * 0.5), 1.4); c.restore(); }
-  }, true);
-  lbox(0.4, 0.3, 0.28, lp(0, 0, 0.14), lmat({ map: tex, roughness: 0.95 }), g, 0.012);
-  for (const x of [-0.12, 0.12]) lbox(0.016, 0.305, 0.285, lp(x, 0, 0.142), lmat({ color: '#2f3a45', roughness: 0.6 }), g);
+  const whites = ['#f2f1ec', '#e9e8e2', '#f7f6f2', '#e2e3e0', '#eef0f2', '#f4efe6'];
+  const side = strata(1024, 512, whites, (g, y, th, w) => { // printed text lines peeking out of the sheets
+    if (rnd() < 0.5) { g.fillStyle = 'rgba(50,55,65,0.35)'; for (let x = rnd() * 40; x < w; x += 18 + rnd() * 40) g.fillRect(x, y + th * 0.45, 8 + rnd() * 16, 1.3); }
+    if (rnd() < 0.06) { g.fillStyle = ['#7fa6c9', '#e3a0b6', '#e7d27a'][Math.floor(rnd() * 3)]; g.fillRect(rnd() * w, y + 1, 20 + rnd() * 70, th - 2); }
+  });
+  const top = [texOf(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#eceae4'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 120; k++) { // crumpled printed sheets
+      const x = rnd() * w, y = rnd() * h, ww = 80 + rnd() * 180, hh = 60 + rnd() * 140; g.save(); g.translate(x, y); g.rotate((rnd() - 0.5) * 1.6);
+      g.fillStyle = whites[k % whites.length]; g.fillRect(-ww / 2, -hh / 2, ww, hh); g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(-ww / 2, hh / 2 - 3, ww, 3);
+      g.fillStyle = 'rgba(55,60,70,0.28)'; for (let l = 0; l < hh / 9 - 2; l++) g.fillRect(-ww / 2 + 8, -hh / 2 + 10 + l * 9, ww * (0.4 + rnd() * 0.5), 2);
+      g.restore();
+    }
+  }), texOf(512, 512, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); for (let k = 0; k < 160; k++) { g.save(); g.translate(rnd() * w, rnd() * h); g.rotate(rnd() * 3); g.strokeStyle = rnd() < 0.5 ? '#555' : '#aaa'; g.lineWidth = 2; g.strokeRect(-30, -20, 60 + rnd() * 40, 40); g.restore(); } })];
+  bale(SAMPLES[2], [0.4, 0.3, 0.27], side, top, '#3a4654');
 })();
-(() => { // 4 HiLine: birch logs (fresh fibre) and a stack of white pulp sheets
+(() => { // 2 GreenGrow: a tied bundle of miscanthus canes with dry leaves, chopped canes in front
+  const g = SAMPLES[1];
+  const cane = texOf(64, 1024, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#a8894e'); gr.addColorStop(0.45, '#dcc48a'); gr.addColorStop(1, '#9a7c45'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(90,65,30,0.18)'; for (let x = 0; x < w; x += 3) c.fillRect(x, 0, 1, h);
+    for (let y = 60; y < h; y += 220 + rnd() * 90) { c.fillStyle = 'rgba(110,80,40,0.45)'; c.fillRect(0, y, w, 3); c.fillStyle = 'rgba(240,225,180,0.45)'; c.fillRect(0, y + 3, w, 2); const gg = c.createLinearGradient(0, y - 30, 0, y); gg.addColorStop(0, 'rgba(120,95,55,0)'); gg.addColorStop(1, 'rgba(120,95,55,0.25)'); c.fillStyle = gg; c.fillRect(0, y - 30, w, 30); }
+  });
+  const N = 130, geo = new THREE.CylinderGeometry(0.0042, 0.0058, 1, 10); geo.translate(0, 0.5, 0);
+  const im = new THREE.InstancedMesh(geo, lmat({ map: cane, roughness: 0.45, envMapIntensity: 0.6 }), N), M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  for (let k = 0; k < N; k++) {
+    const rr = 0.07 * Math.sqrt((k + 0.5) / N), a = k * 2.39996, x = rr * Math.cos(a), y = rr * Math.sin(a), len = 0.6 + rnd() * 0.12;
+    q.setFromEuler(new THREE.Euler(-y * 1.2 + (rnd() - 0.5) * 0.04, rnd() * 6, -x * 1.2 + (rnd() - 0.5) * 0.04)); M.compose(lp(x, y, 0), q, new V3(1, len, 1)); im.setMatrixAt(k, M); im.setColorAt(k, c.setHSL(0.11 + rnd() * 0.02, 0.35 + rnd() * 0.15, 0.62 + rnd() * 0.12));
+  }
+  g.add(im);
+  const leafT = texOf(32, 512, (cc, w, h) => { cc.fillStyle = '#c9b58a'; cc.fillRect(0, 0, w, h); cc.fillStyle = 'rgba(255,250,230,0.6)'; cc.fillRect(w / 2 - 1, 0, 2, h); cc.fillStyle = 'rgba(110,90,55,0.25)'; for (let x = 0; x < w; x += 4) cc.fillRect(x, 0, 1, h); });
+  const lg = new THREE.PlaneGeometry(0.014, 0.32, 1, 10); lg.translate(0, 0.16, 0); const lp_ = lg.attributes.position; for (let i = 0; i < lp_.count; i++) { const t = lp_.getY(i) / 0.32; lp_.setZ(i, 0.12 * t * t); lp_.setX(i, lp_.getX(i) * (1 - 0.8 * t)); } lg.computeVertexNormals();
+  const leaves = new THREE.InstancedMesh(lg, lmat({ map: leafT, side: THREE.DoubleSide, roughness: 0.8 }), 34);
+  for (let k = 0; k < 34; k++) { const a = rnd() * Math.PI * 2, r = 0.055 + rnd() * 0.03; q.setFromEuler(new THREE.Euler(-0.4 - rnd() * 0.6, a, 0, 'YXZ')); M.compose(new V3(Math.cos(a) * r, 0.35 + rnd() * 0.3, Math.sin(a) * r), q, new V3(1, 0.7 + rnd() * 0.6, 1)); leaves.setMatrixAt(k, M); leaves.setColorAt(k, c.setHSL(0.11, 0.3, 0.6 + rnd() * 0.15)); }
+  g.add(leaves);
+  const twine = texOf(256, 16, (cc, w, h) => { cc.fillStyle = '#8a6a40'; cc.fillRect(0, 0, w, h); cc.strokeStyle = 'rgba(50,35,15,0.6)'; cc.lineWidth = 2; for (let x = -16; x < w; x += 8) { cc.beginPath(); cc.moveTo(x, 0); cc.lineTo(x + 16, h); cc.stroke(); } }, [6, 1]);
+  for (const z of [0.15, 0.37]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.083 + z * 0.06, 0.006, 8, 64), lmat({ map: twine, roughness: 0.9 })); t.rotation.x = Math.PI / 2; t.position.copy(lp(0, 0, z)); g.add(t); }
+  const chip = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.035, 8), lmat({ map: cane, roughness: 0.5 }), 40);
+  for (let k = 0; k < 40; k++) { q.setFromEuler(new THREE.Euler(Math.PI / 2, rnd() * 6, 0, 'YXZ')); M.compose(lp(0.13 + (rnd() - 0.5) * 0.17, -0.11 + (rnd() - 0.5) * 0.1, 0.004 + rnd() * 0.012), q, new V3(1, 0.6 + rnd() * 0.6, 1)); chip.setMatrixAt(k, M); chip.setColorAt(k, c.setHSL(0.11, 0.4, 0.62 + rnd() * 0.1)); }
+  g.add(chip);
+})();
+(() => { // 4 HiLine: birch logs (fresh fibre), wood chips and a stack of white pulp sheets
   const g = SAMPLES[3];
-  const bark = canvasTex(512, 256, (c, w, h) => { c.fillStyle = '#eeebe4'; c.fillRect(0, 0, w, h); for (let k = 0; k < 90; k++) { c.fillStyle = k % 3 ? 'rgba(40,35,30,0.75)' : 'rgba(150,140,125,0.5)'; c.fillRect(rnd() * w, rnd() * h, 6 + rnd() * 40, 2 + rnd() * 5); } }, true);
-  const rings = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#e7cf9f'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(150,105,55,0.45)'; for (let r = 8; r < 128; r += 9 + rnd() * 5) { c.lineWidth = 2 + rnd() * 2; c.beginPath(); c.arc(w / 2 + 3, h / 2 - 2, r, 0, 7); c.stroke(); } c.strokeStyle = '#d9d4c8'; c.lineWidth = 10; c.beginPath(); c.arc(w / 2, h / 2, 123, 0, 7); c.stroke(); }, true);
-  const mats = [lmat({ map: bark, roughness: 0.9 }), lmat({ map: rings, roughness: 0.95 }), lmat({ map: rings, roughness: 0.95 })];
+  const bark = texOf(1024, 256, (c, w, h) => {
+    c.fillStyle = '#efece4'; c.fillRect(0, 0, w, h);
+    for (let k = 0; k < 400; k++) { const v = 215 + rnd() * 30; c.fillStyle = `rgba(${v},${v - 3},${v - 10},0.5)`; c.fillRect(rnd() * w, rnd() * h, 20 + rnd() * 80, 6 + rnd() * 20); }
+    for (let k = 0; k < 320; k++) { c.fillStyle = `rgba(55,50,45,${0.35 + rnd() * 0.4})`; const x = rnd() * w, y = rnd() * h; c.fillRect(x, y, 6 + rnd() * 30, 1 + rnd() * 1.5); } // lenticels run around the trunk
+    for (let k = 0; k < 5; k++) { const x = rnd() * w, y = rnd() * h; c.fillStyle = 'rgba(45,40,34,0.75)'; c.beginPath(); c.ellipse(x, y, 7 + rnd() * 10, 3 + rnd() * 4, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(45,40,34,0.4)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x - 25, y); c.lineTo(x + 25, y); c.stroke(); }
+    for (let k = 0; k < 14; k++) { c.fillStyle = 'rgba(196,182,160,0.45)'; c.fillRect(rnd() * w, rnd() * h, 14 + rnd() * 40, 4 + rnd() * 5); } // peeling bark
+  });
+  const barkB = texOf(512, 128, (c, w, h) => { c.fillStyle = '#909090'; c.fillRect(0, 0, w, h); for (let k = 0; k < 200; k++) { c.fillStyle = '#404040'; c.fillRect(rnd() * w, rnd() * h, 6 + rnd() * 25, 1.5); } });
+  const rings = texOf(512, 512, (c, w, h) => {
+    const cx = w / 2 + 8, cy = h / 2 - 6, gr = c.createRadialGradient(cx, cy, 0, cx, cy, 240); gr.addColorStop(0, '#c99a62'); gr.addColorStop(0.35, '#e6c992'); gr.addColorStop(1, '#ecd5a5'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(150,100,55,0.4)'; for (let r = 6; r < 236; r += 6 + rnd() * 6) { c.lineWidth = 1 + rnd() * 1.6; c.beginPath(); for (let a = 0; a <= 64; a++) { const t = a / 64 * Math.PI * 2, rr = r * (1 + 0.025 * Math.sin(t * 3 + r)); a ? c.lineTo(cx + Math.cos(t) * rr, cy + Math.sin(t) * rr) : c.moveTo(cx + Math.cos(t) * rr, cy + Math.sin(t) * rr); } c.stroke(); }
+    c.strokeStyle = 'rgba(90,60,30,0.6)'; c.lineWidth = 2.5; for (let k = 0; k < 4; k++) { const t = rnd() * 6.28; c.beginPath(); c.moveTo(cx + Math.cos(t) * 30, cy + Math.sin(t) * 30); c.lineTo(cx + Math.cos(t + 0.05) * 200, cy + Math.sin(t + 0.05) * 200); c.stroke(); } // radial cracks
+    c.strokeStyle = '#e8e3d8'; c.lineWidth = 16; c.beginPath(); c.arc(w / 2, h / 2, 247, 0, 7); c.stroke(); c.strokeStyle = '#6a5a45'; c.lineWidth = 3; c.beginPath(); c.arc(w / 2, h / 2, 238, 0, 7); c.stroke();
+  });
+  const sideM = lmat({ map: bark, bumpMap: barkB, bumpScale: 3, roughness: 0.85 }), endM = lmat({ map: rings, roughness: 0.9 });
   const logs = lgroup(lp(-0.09, 0.02, 0), g); logs.rotation.y = 0.55;
-  for (const [x, y, z, l] of [[0, -0.068, 0.06, 0.4], [0.02, 0.068, 0.06, 0.36], [-0.01, 0, 0.172, 0.38]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, l, 36), mats); m.rotation.z = Math.PI / 2; m.position.copy(lp(x, y, z)); logs.add(m); }
-  for (let k = 0; k < 7; k++) { const s = lbox(0.17, 0.2, 0.009, lp(0.25 + (rnd() - 0.5) * 0.01, -0.02, 0.005 + k * 0.0095), lmat({ color: k % 2 ? '#fbfbf9' : '#f4f4f1', roughness: 0.9 }), g); s.rotation.y = (rnd() - 0.5) * 0.06; }
+  for (const [x, y, z, l, r] of [[0, -0.068, 0.062, 0.4, 0.062], [0.02, 0.07, 0.058, 0.36, 0.058], [-0.01, 0, 0.172, 0.38, 0.056]]) {
+    const geo = new THREE.CylinderGeometry(r, r * 1.04, l, 48, 6), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const px = p.getX(i), pz = p.getZ(i), py = p.getY(i), a = Math.atan2(pz, px), d = Math.hypot(px, pz); if (d > 0.001) { const k = 1 + 0.05 * (vnoise(Math.cos(a) * 2 + x * 9, py * 6, Math.sin(a) * 2) - 0.5); p.setX(i, px * k); p.setZ(i, pz * k); } }
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, [sideM, endM, endM]); m.rotation.z = Math.PI / 2; m.position.copy(lp(x, y, z)); logs.add(m);
+  }
+  const chips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.006, 0.018), lmat({ map: rings, roughness: 0.9 }), 30), M = new THREE.Matrix4(), q = new THREE.Quaternion(), cc = new THREE.Color();
+  for (let k = 0; k < 30; k++) { q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.6, rnd() * 6, (rnd() - 0.5) * 0.6)); M.compose(lp(-0.2 + rnd() * 0.25, -0.16 + rnd() * 0.06, 0.004 + rnd() * 0.01), q, new V3(0.7 + rnd() * 0.6, 1, 0.7 + rnd() * 0.6)); chips.setMatrixAt(k, M); chips.setColorAt(k, cc.setHSL(0.09, 0.45, 0.72 + rnd() * 0.1)); }
+  g.add(chips);
+  const pulpT = texOf(256, 64, (c, w, h) => { c.fillStyle = '#f8f8f5'; c.fillRect(0, 0, w, h); for (let k = 0; k < 900; k++) { c.strokeStyle = `rgba(200,200,195,${0.3 + rnd() * 0.4})`; c.lineWidth = 0.8; const x = rnd() * w, y = rnd() * h; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (rnd() - 0.5) * 12, y + (rnd() - 0.5) * 6); c.stroke(); } });
+  for (let k = 0; k < 8; k++) { const s = new THREE.Mesh(lumpy(new THREE.BoxGeometry(0.17, 0.009, 0.2, 6, 1, 6), 0.004, 30), lmat({ map: pulpT, roughness: 0.95 })); s.position.copy(lp(0.25 + (rnd() - 0.5) * 0.012, -0.02 + (rnd() - 0.5) * 0.01, 0.005 + k * 0.0095)); s.rotation.y = (rnd() - 0.5) * 0.08; g.add(s); }
 })();
 
 // ---------- HYGINITY dispensers, washbasin and tap: modelled live after the product photos (feedback Dec 17) ----------
@@ -2502,7 +2663,7 @@ function markPart(k) { XP.meshes.forEach((ms, j) => ms.forEach((m) => { if (m.ma
 const TABZ = 0.7775, BRO = { w: 0.19, d: 0.27, y: 2.36, xs: [-0.36, -0.12, 0.12, 0.36] };
 function brochureTex(i) {
   const L = LINES3[i];
-  return canvasTex(760, 1080, (g, w, h) => {
+  return recTex(760, 1080, (g, w, h) => {
     g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h);
     g.fillStyle = L.col; g.fillRect(0, 0, w, h * 0.5);
     const gr = g.createLinearGradient(0, 0, w, h * 0.5); gr.addColorStop(0, 'rgba(255,255,255,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0.1)'); g.fillStyle = gr; g.fillRect(0, 0, w, h * 0.5);
@@ -2523,9 +2684,10 @@ function brochureTex(i) {
 const BROS = LINES3.map((L, i) => {
   const g = lgroup(lp(4.05 + BRO.xs[i], BRO.y, TABZ)); g.rotation.y = [0.03, -0.02, 0.025, -0.035][i];
   contact(BRO.w + 0.05, BRO.d + 0.05, lp(0, 0, 0.0004), g, 0.35); lbox(BRO.w, BRO.d, 0.003, lp(0, 0, 0.0015), lmat({ color: '#f7f6f2', roughness: 0.8 }), g);
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(BRO.w - 0.002, BRO.d - 0.002), lmat({ map: brochureTex(i), roughness: 0.55, emissive: '#ffffff', emissiveIntensity: 0 }));
+  const print = brochureTex(i);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(BRO.w - 0.002, BRO.d - 0.002), lmat({ map: print.tex, roughness: 0.55, emissive: '#ffffff', emissiveIntensity: 0 }));
   top.rotation.x = -Math.PI / 2; top.position.copy(lp(0, 0, 0.0031)); g.add(top);
-  g.userData = { base: g.position.clone(), top };
+  g.userData = { base: g.position.clone(), top, print };
   return g;
 });
 const broMeshes = BROS.map((g) => { const out = []; g.traverse((o) => { if (o.isMesh) out.push(o); }); return out; });
@@ -2534,7 +2696,7 @@ const SIT_PHOTO = ['hospital', 'hotel', 'restaurant', 'office'];
 const sitPhotos = await Promise.all(SIT_PHOTO.map((k) => loadImg(`textures/photo_${k}.webp`)));
 function flyerTex(s) {
   const S_ = SITS[s];
-  return canvasTex(1480, 1000, (g, w, h) => {
+  return recTex(1480, 1000, (g, w, h) => {
     g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h);
     const img = sitPhotos[s], pw = 640; if (img) { const sc = Math.max(pw / img.width, h / img.height); g.save(); g.beginPath(); g.rect(0, 0, pw, h); g.clip(); g.drawImage(img, (pw - img.width * sc) / 2, (h - img.height * sc) / 2, img.width * sc, img.height * sc); g.restore(); }
     g.fillStyle = PINK; g.fillRect(pw, 0, 14, h);
@@ -2547,21 +2709,25 @@ function makeFlyer(s) {
   if (FLY.mesh) dropFlyer(FLY.mesh, true);
   const g = lgroup(lp(4.05, FLY.y, FLY.z));
   lbox(FLY.w, FLY.d, 0.002, lp(0, 0, 0.001), lmat({ color: '#f7f6f2', roughness: 0.8 }), g);
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(FLY.w - 0.002, FLY.d - 0.002), lmat({ map: flyerTex(s), roughness: 0.5 })); top.rotation.x = -Math.PI / 2; top.position.copy(lp(0, 0, 0.0021)); g.add(top);
+  const print = flyerTex(s); print.draw(true);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(FLY.w - 0.002, FLY.d - 0.002), lmat({ map: print.tex, roughness: 0.5 })); top.rotation.x = -Math.PI / 2; top.position.copy(lp(0, 0, 0.0021)); g.add(top);
+  g.userData.crisp = crispOn(top, print.rec, print.w, print.h);
   FLY.mesh = g; return g;
 }
 function dropFlyer(g, now = false) {
+  crispOff(g.userData.crisp);
   const done = () => { LIVE3.remove(g); g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); };
   if (FLY.mesh === g) FLY.mesh = null;
   if (now) { gsap.killTweensOf(g.position); gsap.killTweensOf(g.rotation); done(); return Promise.resolve(); }
   return new Promise((res) => gsap.to(g.position, { x: g.position.x + 0.7, y: g.position.y + 0.05, duration: 0.55, ease: 'power2.in', onComplete: () => { done(); res(); } }));
 }
 function liftBro(i, on, dz = 0.02) { const g = BROS[i]; gsap.to(g.position, { y: g.userData.base.y + (on ? dz : 0), duration: 0.25, ease: 'power2.out' }); gsap.to(g.userData.top.material, { emissiveIntensity: on ? 0.06 : 0, duration: 0.25 }); }
-function resetBros() { BROS.forEach((g) => { gsap.killTweensOf(g.position); g.position.copy(g.userData.base); g.userData.top.material.emissiveIntensity = 0; }); }
+function resetBros() { BROS.forEach((g) => { gsap.killTweensOf(g.position); g.position.copy(g.userData.base); g.userData.top.material.emissiveIntensity = 0; crispOff(g.userData.crisp); g.userData.crisp = null; g.userData.print.draw(false); }); }
+function sharpBros() { BROS.forEach((g) => { g.userData.print.draw(true); g.userData.crisp = crispOn(g.userData.top, g.userData.print.rec, g.userData.print.w, g.userData.print.h); }); }
 
 ROOM_MESHES.strategy = meshesOf([stratGltf.scene, doorLightS]);
 
-const tableMeshes = [...stratMeshes(['TAB_']).filter((m) => m.visible), ...broMeshes.flat()]; // out of the way for close-ups of the vitrines
+const tableMeshes = [...stratMeshes(['TAB_']).filter((m) => m.visible), ...broMeshes.flat(), ...stratMeshes(['WRM_stub']), ...meshesOf([WR_TOWEL.g])]; // out of the way for close-ups of the vitrines (the table, the washroom wall stub)
 // ---------- views ----------
 const sideView = (t, dir, h, shift = 0) => { // shift > 0 moves the object left on screen, to leave room for a card on the right
   const d = dir.clone().normalize(), right = new V3().crossVectors(UP, d).normalize();
@@ -2779,6 +2945,7 @@ async function tableEnter(fly, review = false) {
   resetBros();
   await fly; if (station !== 'table') return;
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
+  sharpBros();
   const back = () => { stopNarration(); feedback(null); done.add('table'); leaveObject('table', async () => { if (FLY.mesh) await dropFlyer(FLY.mesh); resetBros(); }); };
   let s = 0, locked = true, hov = -1;
   const rings = BROS.map(() => { const r = el('div', 'm3ring'); closeUI.append(r); return r; });
@@ -2861,9 +3028,10 @@ async function sboardEnter(fly, review = false) {
     actions([]); closeUI.querySelector('.m3talk')?.remove(); hint(T.M3_BRD_Q, '');
     await flyTo(sboardView(), 1.5); if (station !== 'sboard') return;
     const right = Object.values(answers).filter(Boolean).length;
+    const fb = boxOf(NS.BRD3_back), gap = 0.035, cw = (fb.max.x - fb.min.x - 4 * gap) / 3, chh = (fb.max.y - fb.min.y - 3 * gap) / 2; // the tiles fill the inside of the frame
     const cards = [1, 2, 3, 4, 5, 6].map((k) => {
-      const o = NS[`BRD3_card_${k}`]; const b = boxOf(o);
-      const [x0, y0] = toStage(new V3(b.min.x, b.max.y, b.max.z)), [x1, y1] = toStage(new V3(b.max.x, b.min.y, b.max.z));
+      const cx0 = fb.min.x + gap + ((k - 1) % 3) * (cw + gap), cy1 = fb.max.y - gap - Math.floor((k - 1) / 3) * (chh + gap);
+      const [x0, y0] = toStage(new V3(cx0, cy1, fb.max.z + 0.01)), [x1, y1] = toStage(new V3(cx0 + cw, cy1 - chh, fb.max.z + 0.01));
       const ok = STMT_OK.includes(k), c = el('div', 'm3stmt ' + (ok ? 'true' : 'false')); Object.assign(c.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
       c.append(el('span', null, ok ? T['M3_BRD_S' + k] : T['M3_BRD_C' + k]), el('em', null, ok ? '✓' : '✕'));
       if (answers[k] === false) c.classList.add('miss');
@@ -3116,6 +3284,7 @@ function frame() {
   for (const gk of glowKeys) HALO_LAYERS.forEach(([, a], i) => { haloMats[gk][i].uniforms.uAlpha.value = Math.min(1, 1.35 * a) * glowLevel * (0.3 + 0.7 * pulse); });
   updateNeon(dt, tGlow);
   if (REVIEW_MODE) updateBackBtn();
+  updateCrisp();
   if (stageMode) renderer.render(STAGE.scene, STAGE.cam); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
