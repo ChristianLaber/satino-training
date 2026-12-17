@@ -774,7 +774,7 @@ const HALO_VS = `uniform float uGrow; varying vec3 vN; varying vec3 vV;
 const HALO_FS = `uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
   void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4); gl_FragColor = vec4(uColor, uAlpha * (0.25 + 0.75 * f)); }`;
 const HALO_LAYERS = [[0.007, 1.0], [0.018, 0.85], [0.034, 0.55], [0.055, 0.3], [0.08, 0.14]]; // feedback Dec 2026: stronger and wider glow
-const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0, pillars: 1.6, case: 1.4, hyginity: 1.0, terminal: 2.2 }; // small objects get a wider halo so it reads from the room view
+const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0, pillars: 1.6, case: 1.4, hyginity: 1.0, terminal: 2.2, washroom: 1.4, vitrines: 1.2, dispwall: 1.4, table: 1.2, sboard: 1.4 }; // small objects get a wider halo so it reads from the room view
 const haloMats = {};
 for (const k in HALO_SIZE) haloMats[k] = HALO_LAYERS.map(([grow]) => new THREE.ShaderMaterial({ uniforms: { uGrow: { value: grow * HALO_SIZE[k] }, uAlpha: { value: 0 }, uColor: { value: new THREE.Color(PINK) } },
   vertexShader: HALO_VS, fragmentShader: HALO_FS, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
@@ -1523,7 +1523,8 @@ const HM = {
 };
 function hbox(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); HOUSE.add(m); return m; }
 hbox(0.22, 3.0, 6.2, HM.wall, 8.4 - 0.29, 1.5, -3.05); // between archive and customer world
-for (let i = 3; i <= 6; i++) { // the rooms still to come: empty shells
+hbox(0.22, 3.0, 6.2, HM.wall, 16.8 - 0.29, 1.5, -3.05); // between customer world and hall of strategy
+for (let i = 4; i <= 6; i++) { // the rooms still to come: empty shells
   const [x, y] = SLOTS[i];
   hbox(8.4, 0.35, 6.2, HM.slab, x + 4, y - 0.175, -3.05);
   hbox(8.4, 3.0, 0.2, HM.inner, x + 4, y + 1.5, -6.1);
@@ -1593,8 +1594,9 @@ async function houseOut(dur = 2.4) {
   const others = Object.keys(ROOM_MESHES).filter((k) => k !== R.key);
   setRoomLight(roomGltf.scene, ROOMS.archive.unlocked ? 1 : 0.2);
   if (ROOMS.customer) setRoomLight(ROOMS.customer.root, ROOMS.customer.unlocked ? 1 : 0.2);
+  if (ROOMS.strategy) setRoomLight(ROOMS.strategy.root, ROOMS.strategy.unlocked ? 1 : 0.2);
   const fadeIn = [...others.flatMap((k) => ROOM_MESHES[k]), ...SHELLS];
-  setOpacity(fadeIn, 0); setLayers({ lobby: true, archive: true, customer: true, house: true });
+  setOpacity(fadeIn, 0); setLayers({ lobby: true, archive: true, customer: true, strategy: true, house: true });
   fadeMeshes(fadeIn.filter((m) => m.material !== HM.glass), 1, 1.3); gsap.to(HM.glass, { opacity: 0.25, duration: 1.3 });
   await flyTo(houseView(), dur);
 }
@@ -2237,6 +2239,305 @@ async function goToRoom(fromKey, toKey) {
   await diveInto(toKey, 2.4);
 }
 
+// ======================================================================
+// Module 3 · Hall of Strategy (concept Module 3: our range): the fourth baked room, house slot 3
+// ======================================================================
+const C3 = 16.8;
+const bw = (x, y, z) => new V3(C3 + x, z, -y); // Blender -> three.js for this room
+const [stratGltf, stratLm] = await Promise.all([loadModel('models/strategy.glb'), texLoader.loadAsync('models/strategy_lm.png')]);
+stratLm.flipY = false; stratLm.colorSpace = THREE.SRGBColorSpace; stratLm.channel = 1;
+const ENV_BOX_S = { min: new V3(C3, 0, -6), max: new V3(C3 + 8, 3, 0), pos: new V3(C3 + 4, 1.3, -3) };
+const NS = {};
+SURF.M_tile_white = { r: 0.3, env: 0.9 };
+SURF.M_marble_white = { r: 0.35, env: 0.9 };
+SURF.M_oak_light = { alb: 'oak', tint: true, nrm: ['oak', 0.5], r: 1, env: 0.4 };
+SURF.M_chair_fabric = { alb: 'fabric', tint: true, nrm: ['fabric', 0.7], r: 0.92, env: 0.15 };
+SURF.M_panel_white = { r: 0.8, env: 0.3 };
+const stmtTex = (lines) => canvasTex(340, 480, (g, w, h) => { g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h); g.fillStyle = '#e9e4dc'; for (let k = 0; k < 4; k++) g.fillRect(36, 120 + k * 46, w - 72, 10); g.fillStyle = PINK; g.font = '700 54px Nexa'; g.textAlign = 'center'; g.fillText(lines, w / 2, 80); });
+const custTex = (k) => canvasTex(180, 240, (g, w, h) => { g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h); g.fillStyle = ['#d8c3a0', '#e07a2e', '#8a9a5b', '#b3164f'][k - 1]; g.beginPath(); g.arc(w / 2, 66, 34, 0, 7); g.fill(); g.fillStyle = '#d9d3c9'; for (let i = 0; i < 4; i++) g.fillRect(28, 128 + i * 24, w - 56, 9); });
+const bakedMatsS = [];
+stratGltf.scene.position.x = C3;
+stratGltf.scene.traverse((o) => {
+  NS[o.name] = o; if (!o.isMesh) return;
+  const m = o.material, n = o.name;
+  if (/^VIT\d_led/.test(n) || n === 'WRM_mirror_back') { o.material = new THREE.MeshBasicMaterial({ color: '#fff6e6', toneMapped: false }); return; }
+  if (/^VIT\d_(glass|shelf)/.test(n)) { o.material = new THREE.MeshBasicMaterial({ color: '#eaf4f8', transparent: true, opacity: n.includes('shelf') ? 0.35 : 0.12, depthWrite: false }); o.renderOrder = 2; return; }
+  if (n.startsWith('JAR_')) { // the raw material jars move in the vitrine station: lit live
+    o.material = m.clone(); o.material.envMap = env; o.material.envMapIntensity = 0.8; o.material.color.multiply(COOL);
+    if (n.endsWith('_glass')) { o.material.transparent = true; o.material.opacity = 0.35; o.material.depthWrite = false; o.renderOrder = 3; }
+    return;
+  }
+  if (!o.geometry.attributes.uv1) return;
+  let map = null, white = false;
+  const bc = n.match(/^BRD3_card_(\d)_print$/), tc = n.match(/^TAB_card_(\d)_print$/);
+  if (bc) { map = stmtTex(String(+bc[1])); white = true; }
+  else if (tc) { map = custTex(+tc[1]); white = true; }
+  if (map) { map.flipY = false; map.needsUpdate = true; }
+  o.material = bakedMat(m, stratLm, map, white, ENV_BOX_S); bakedMatsS.push(o.material);
+});
+scene.add(stratGltf.scene);
+stratGltf.scene.updateMatrixWorld(true);
+const doorLightS = doorLight.clone(); doorLightS.position.x += C3; scene.add(doorLightS);
+const roomEnvS = captureRoom(stratGltf.scene, [], ENV_BOX_S, [0.33, 0.31, 0.29], [0.29, 0.28, 0.26]);
+for (const mt of bakedMatsS) { mt.envMap = roomEnvS; mt.envMapIntensity = mt.userData.env; mt.needsUpdate = true; }
+const stratMeshes = (prefixes) => objMeshesIn(stratGltf.scene, prefixes);
+const NAV_STRATEGY = { rects: ['OBJ_washroom', 'OBJ_vitrine_1', 'OBJ_vitrine_2', 'OBJ_vitrine_3', 'OBJ_vitrine_4', 'OBJ_table3'].filter((n) => NS[n])
+  .map((n) => { const b = boxOf(NS[n]); return [b.min.x - C3, b.max.x - C3, -b.max.z, -b.min.z]; }).concat([[0, 0.3, 1.9, 5.0]]), circles: [] };
+
+const LINES3 = [ // product lines: vitrine order, colour, raw material, tagline
+  { id: 'PureSoft', col: '#d8c3a0', raw: 'M3_VIT_R1', tag: 'M3_VIT_T1' },
+  { id: 'GreenGrow', col: '#8a9a5b', raw: 'M3_VIT_R2', tag: 'M3_VIT_T2' },
+  { id: 'HiCycle', col: '#e07a2e', raw: 'M3_VIT_R3', tag: 'M3_VIT_T3' },
+  { id: 'HiLine', col: '#b3164f', raw: 'M3_VIT_R4', tag: 'M3_VIT_T4' },
+];
+const VIT_X = [0.72, 1.59, 2.46, 3.33];
+const washView = () => ({ target: bw(0.32, 1.0, 1.25), dir: new V3(1, 0.32, 0.75).normalize(), up: UP, dist: 24, fov: fovFor(2.3) });
+const vitView = () => ({ target: bw(2.03, 5.7, 1.16), dir: new V3(0, 0.25, 1).normalize(), up: UP, dist: 24, fov: fovFor(2.3) });
+const dispView = () => ({ target: bw(0.1, 3.45, 1.38), dir: new V3(1, 0.1, 0.04).normalize(), up: UP, dist: 24, fov: fovFor(2.2) });
+const tableView = () => ({ target: bw(4.05, 2.75, 0.78), dir: new V3(0.2, 1.3, 0.75).normalize(), up: UP, dist: 24, fov: fovFor(2.6) });
+const sboardView = () => ({ target: bw(5.7, 6, 1.69), dir: new V3(0, 0.08, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.55) });
+Object.assign(OBJ, {
+  washroom: { spot: bw(1.3, 1.1, 0), yaw: Math.atan2(-1, 0.1), meshes: stratMeshes(['WRM_']), glow: stratMeshes(['WRM_basin', 'WRM_towel_body', 'WRM_soap_body']), view: washView, enter: washEnter, review: (fly) => washEnter(fly, true), hide: () => charMeshes() },
+  vitrines: { spot: bw(2.05, 4.75, 0), yaw: Math.PI, meshes: stratMeshes(['VIT', 'JAR_']), glow: stratMeshes(['VIT1_top', 'VIT2_top', 'VIT3_top', 'VIT4_top', 'VIT1_base', 'VIT2_base', 'VIT3_base', 'VIT4_base']), view: vitView, enter: vitEnter, review: (fly) => vitEnter(fly, true), hide: () => charMeshes() },
+  dispwall: { spot: bw(1.0, 3.45, 0), yaw: -Math.PI / 2, meshes: stratMeshes(['HYG3_']), glow: stratMeshes(['HYG3_d1_front', 'HYG3_d2_front', 'HYG3_d3_front', 'HYG3_d4_front']), view: dispView, enter: dispEnter, review: (fly) => dispEnter(fly, true), hide: () => charMeshes() },
+  table: { spot: bw(4.05, 1.25, 0), yaw: Math.PI, meshes: stratMeshes(['TAB_']), glow: stratMeshes(['TAB_top', 'TAB_edge']), view: tableView, enter: tableEnter, review: (fly) => tableEnter(fly, true), hide: () => charMeshes() },
+  sboard: { spot: bw(5.22, 5.0, 0), yaw: Math.PI, meshes: stratMeshes(['BRD3_']), glow: stratMeshes(['BRD3_frame_']), view: sboardView, enter: sboardEnter, review: (fly) => sboardEnter(fly, true), hide: () => charMeshes() },
+});
+addGlowable(['washroom', 'vitrines', 'dispwall', 'table', 'sboard']);
+makeHalos(['washroom', 'vitrines', 'dispwall', 'table', 'sboard']);
+LAYERS.strategy = scene.children.filter((o) => !o.isLight && !LAYERS.archive.includes(o) && !LAYERS.lobby.includes(o) && !LAYERS.customer.includes(o) && ![catcher, key.target, bookSpot.target, CH.woman.root, CH.man.root].includes(o));
+ROOMS.strategy = { key: 'strategy', n: 3, x: C3, nav: NAV_STRATEGY, order: ['washroom', 'vitrines', 'dispwall', 'table', 'sboard'], done: new Set(), doorOpen: false, endStarted: false, unlocked: false, introPlayed: false,
+  view: fitRoomView(C3), doors: stratMeshes(['DOR_']), doorLight: doorLightS, start: [C3 + 6.3, -1.6, -2.3], intro: 'M3_ROOM_01',
+  allDone: () => moduleEnd3(), reviewEnd: () => moduleEnd3(), exit: () => toNextRoom(), root: stratGltf.scene };
+ROOMS.customer.exit = () => goToRoom('customer', 'strategy');
+for (let i = 0; i < 4; i++) showJar(i, false); // the vitrines get their raw material in the station
+SLOT_ROOM[3] = 'strategy';
+ROOM_MESHES.strategy = meshesOf([stratGltf.scene, doorLightS]);
+for (const id of ['M3_ROOM_01', 'M3_WRM_01', 'M3_WRM_02', 'M3_VIT_01', 'M3_VIT_02', 'M3_HYG_01', 'M3_HYG_02', 'M3_TAB_01', 'M3_TAB_02', 'M3_BRD_01', 'M3_END_01']) PENDING_AUDIO.add(id); // not recorded yet
+
+// ----------------------------------------------------------------------
+// Station 1: the sample washroom – four hotspots, one per area of the range
+// ----------------------------------------------------------------------
+const WRM_SPOTS = [bw(0.42, 1.5, 1.1), bw(0.16, 1.28, 1.24), bw(0.42, 1.52, 1.58), bw(0.36, 0.7, 0.93)]; // paper, soap, dispenser, services
+const WR = { opened: new Set(), tok: 0 };
+async function washEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null;
+  const left = () => T.M3_WRM_LEFT.replace('{n}', String(4 - WR.opened.size));
+  hint(T.M3_WRM_Q, review ? '' : left());
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the texts for "Hygiene paper", "Soaps and disinfection" and "Services" (the concept only has the text for dispensers).');
+  const card = el('div', 'rulescard m3card'); card.style.display = 'none'; closeUI.append(card);
+  let locked = !review;
+  const back = () => { stopNarration(); note(null); done.add('washroom'); leaveObject('washroom'); };
+  const dots = WRM_SPOTS.map((p, i) => {
+    const b = el('button', 'm3spot'); b.innerHTML = `<b>${i + 1}</b>`; const [sx, sy] = toStage(p); Object.assign(b.style, { left: sx + 'px', top: sy + 'px' }); closeUI.append(b);
+    b.onclick = async () => {
+      if (locked) return;
+      dots.forEach((d, j) => d.classList.toggle('sel', j === i)); b.classList.add('open');
+      card.innerHTML = ''; card.append(el('small', null, String(i + 1).padStart(2, '0')), el('h3', null, T['M3_WRM_H' + (i + 1)]), el('p', null, T['M3_WRM_T' + (i + 1)])); card.style.display = '';
+      gsap.fromTo(card, { opacity: 0, x: 20 }, { opacity: 1, x: 0, duration: 0.4, clearProps: 'opacity,transform' });
+      WR.opened.add(i); if (!review) hint(T.M3_WRM_Q, WR.opened.size < 4 ? left() : T.M3_WRM_ALL);
+      if (!review && WR.opened.size === 4 && !WR.closed) { WR.closed = true; locked = true; await sleep(1500); await narrate('M3_WRM_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]); locked = false; }
+    };
+    return b;
+  });
+  gsap.fromTo(dots, { scale: 0 }, { scale: 1, stagger: 0.12, duration: 0.45, ease: 'back.out(2)', clearProps: 'transform' });
+  if (review) { actions([{ label: T.UI_BACK, onClick: back }]); return; }
+  await narrate('M3_WRM_01'); locked = false;
+}
+
+// ----------------------------------------------------------------------
+// Station 2: the vitrines – drag each raw material to its product line, its jar then appears in the vitrine
+// ----------------------------------------------------------------------
+const VT = { placed: [false, false, false, false] };
+function showJar(i, on, anim = true) {
+  const g = NS['JAR_' + (i + 1)]; if (!g) return;
+  if (!on) { gsap.killTweensOf(g.scale); g.visible = false; g.scale.setScalar(1); return; }
+  g.visible = true; if (anim) gsap.fromTo(g.scale, { x: 0.01, y: 0.01, z: 0.01 }, { x: 1, y: 1, z: 1, duration: 0.6, ease: 'back.out(2)' });
+}
+async function vitEnter(fly, review = false) {
+  for (let i = 0; i < 4; i++) showJar(i, VT.placed[i], false);
+  await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top';
+  hint(T.M3_VIT_Q, T.M3_VIT_HINT);
+  let locked = !review;
+  const zones = VIT_X.map((x, i) => { // drop zones over the glass, with the line name on top
+    const [x0, y0] = toStage(bw(x - 0.37, 5.49, 1.96)), [x1, y1] = toStage(bw(x + 0.37, 5.49, 0.3));
+    const z = el('div', 'm3drop'); z.dataset.i = i; Object.assign(z.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
+    const lab = el('div', 'm3line', LINES3[i].id); lab.style.background = LINES3[i].col; z.append(lab);
+    const tg = el('p', 'm3tag'); z.append(tg); closeUI.append(z);
+    if (VT.placed[i]) { z.classList.add('ok'); tg.textContent = T[LINES3[i].tag]; }
+    return z;
+  });
+  const row = el('div', 'chiprow m3raws'); Object.assign(row.style, { left: '960px', top: '890px' }); closeUI.append(row);
+  const order = [2, 0, 3, 1];
+  const chips = order.map((i) => { const b = el('button', 'chip', T[LINES3[i].raw]); b.dataset.i = i; if (VT.placed[i]) b.classList.add('used'); row.append(b); return b; });
+  let sel = null;
+  const back = () => { stopNarration(); feedback(null); done.add('vitrines'); leaveObject('vitrines'); };
+  async function place(i, zi) {
+    chips.forEach((c) => c.classList.remove('sel')); sel = null;
+    if (VT.placed[zi]) return;
+    if (i === zi) {
+      VT.placed[i] = true; chips.find((c) => +c.dataset.i === i).classList.add('used');
+      zones[zi].classList.add('ok'); zones[zi].querySelector('.m3tag').textContent = T[LINES3[i].tag];
+      gsap.fromTo(zones[zi].querySelector('.m3tag'), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.4 });
+      showJar(i, true); feedback(T.UI_CORRECT, [T['M3_VIT_OK' + (i + 1)]], 'ok');
+      if (VT.placed.every(Boolean)) { locked = true; gsap.to(row, { opacity: 0, duration: 0.4 }); await sleep(1800); feedback(null); if (!review) await narrate('M3_VIT_02'); actions([{ label: T.UI_CONTINUE, onClick: back }]); }
+    } else {
+      feedback(T.UI_NOT_QUITE, [T.M3_VIT_NO.replace('{line}', LINES3[zi].id)], 'bad');
+      gsap.fromTo(zones[zi], { x: -8 }, { x: 0, duration: 0.45, ease: 'elastic.out(1, 0.3)', clearProps: 'transform' });
+    }
+  }
+  zones.forEach((z, zi) => z.onclick = () => { if (!locked && sel !== null) place(sel, zi); });
+  for (const b of chips) {
+    const i = +b.dataset.i;
+    b.onpointerdown = (e) => {
+      if (locked || b.classList.contains('used')) return; e.preventDefault();
+      const sx = (x) => (x - stage.getBoundingClientRect().left) / SCALE, sy = (y) => (y - stage.getBoundingClientRect().top) / SCALE;
+      const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
+      const move = (ev) => {
+        if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { ghost = b.cloneNode(true); ghost.classList.add('dragghost', 'm2ghost'); ghost.classList.remove('sel'); closeUI.append(ghost); b.style.opacity = '0.35'; }
+        if (!ghost) return; ghost.style.left = sx(ev.clientX) + 'px'; ghost.style.top = sy(ev.clientY) + 'px';
+        ghost.style.display = 'none'; const t = document.elementFromPoint(ev.clientX, ev.clientY); ghost.style.display = '';
+        let z = t && t.closest ? t.closest('.m3drop') : null; if (z && z.classList.contains('ok')) z = null;
+        if (over && over !== z) over.classList.remove('over'); over = z; if (z) z.classList.add('over');
+      };
+      const up = () => {
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up); b.style.opacity = '';
+        if (ghost) { ghost.remove(); if (over) { over.classList.remove('over'); place(i, +over.dataset.i); } }
+        else { sel = sel === i ? null : i; chips.forEach((c) => c.classList.toggle('sel', sel === +c.dataset.i)); feedback(null); }
+      };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    };
+  }
+  gsap.fromTo([...zones, row], { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.08, duration: 0.4, clearProps: 'opacity,transform' });
+  if (review) { actions([{ label: T.UI_BACK, onClick: back }]); return; }
+  await narrate('M3_VIT_01'); locked = false;
+}
+
+// ----------------------------------------------------------------------
+// Station 3: the HYGINITY wall – click each dispenser: four reasons for HYGINITY, one open at a time
+// ----------------------------------------------------------------------
+const DW = { opened: new Set() };
+const DISP_KEYS = ['HYG3_disp_1', 'HYG3_disp_2', 'HYG3_disp_3', 'HYG3_disp_4'];
+const DISP_X0 = {};
+function popDisp(i, on) { const g = NS[DISP_KEYS[i]]; if (!g) return; if (DISP_X0[i] === undefined) DISP_X0[i] = g.position.x; gsap.to(g.position, { x: DISP_X0[i] + (on ? 0.05 : 0), duration: 0.4, ease: 'power2.out' }); }
+async function dispEnter(fly, review = false) {
+  await fly; mode = 'close'; closeHover = null; closeClick = null;
+  const left = () => T.M3_HYG_OPEN.replace('{n}', String(DW.opened.size));
+  hint(T.M3_HYG_Q, left());
+  const card = el('div', 'm3reason'); card.style.display = 'none'; closeUI.append(card);
+  let locked = !review, cur = -1;
+  const back = () => { stopNarration(); DISP_KEYS.forEach((_, j) => popDisp(j, false)); done.add('dispwall'); leaveObject('dispwall'); };
+  const badges = DISP_KEYS.map((k, i) => {
+    const b = boxOf(NS[k]); const [sx, sy] = toStage(new V3(b.max.x, b.max.y + 0.08, (b.min.z + b.max.z) / 2));
+    const e = el('button', 'm3num', String(i + 1).padStart(2, '0')); Object.assign(e.style, { left: sx + 'px', top: sy + 'px' }); closeUI.append(e);
+    e.onclick = () => open(i); return e;
+  });
+  const meshes = DISP_KEYS.map((k) => objMeshesIn(NS[k], ['HYG3_']));
+  const hit = () => { for (let i = 0; i < 4; i++) if (ray.intersectObjects(meshes[i]).length) return i; return -1; };
+  closeHover = () => !locked && hit() >= 0;
+  closeClick = () => { const i = hit(); if (i >= 0) open(i); };
+  async function open(i) {
+    if (locked) return;
+    if (cur >= 0) popDisp(cur, false); cur = i; popDisp(i, true);
+    badges.forEach((b, j) => b.classList.toggle('sel', j === i)); badges[i].classList.add('open');
+    card.innerHTML = ''; card.append(el('small', null, String(i + 1).padStart(2, '0')), el('h3', null, T['M3_HYG_H' + (i + 1)]), el('b', null, T['M3_HYG_S' + (i + 1)]), el('p', null, T['M3_HYG_T' + (i + 1)]));
+    card.style.display = ''; gsap.fromTo(card, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, clearProps: 'opacity,transform' });
+    DW.opened.add(i); hint(T.M3_HYG_Q, left());
+    if (!review && DW.opened.size === 4 && !DW.closed) { DW.closed = true; locked = true; await sleep(2500); await narrate('M3_HYG_02'); locked = false; actions([{ label: T.UI_CONTINUE, onClick: back }]); }
+  }
+  gsap.fromTo(badges, { scale: 0 }, { scale: 1, stagger: 0.1, duration: 0.4, ease: 'back.out(2)', clearProps: 'transform' });
+  if (review) { actions([{ label: T.UI_BACK, onClick: back }]); return; }
+  await narrate('M3_HYG_01'); locked = false;
+}
+
+// ----------------------------------------------------------------------
+// Station 4: the strategy table – four customers, four situations: which line do you recommend?
+// ----------------------------------------------------------------------
+const SITS = [{ q: 'M3_TAB_Q1', ok: 2, fb: 'M3_TAB_F1' }, { q: 'M3_TAB_Q2', ok: 3, fb: 'M3_TAB_F2' }, { q: 'M3_TAB_Q3', ok: 1, fb: 'M3_TAB_F3' }, { q: 'M3_TAB_Q4', ok: 0, fb: 'M3_TAB_F4' }];
+async function tableEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
+  hint(T.M3_TAB_Q, '');
+  const wrap = el('div', 'm3sit'); closeUI.append(wrap);
+  const back = () => { stopNarration(); feedback(null); done.add('table'); leaveObject('table'); };
+  if (review) actions([{ label: T.UI_BACK, onClick: back }]);
+  let s = 0, locked = !review;
+  function show() {
+    const S_ = SITS[s]; wrap.innerHTML = '';
+    hint(T.M3_TAB_Q, T.M3_TAB_N.replace('{i}', String(s + 1)));
+    const cust = el('div', 'm3cust'); const av = el('i'); av.style.background = ['#d8c3a0', '#e07a2e', '#8a9a5b', '#b3164f'][s]; av.textContent = T['M3_TAB_W' + (s + 1)].slice(0, 1);
+    cust.append(av, el('small', null, T['M3_TAB_W' + (s + 1)]), el('p', null, T[S_.q]));
+    const opts = el('div', 'm3lines');
+    LINES3.forEach((L, li) => {
+      const b = el('button', 'm3lbtn'); b.style.setProperty('--c', L.col); b.textContent = L.id; opts.append(b);
+      b.onclick = async () => {
+        if (locked) return; locked = true;
+        const ok = li === S_.ok;
+        [...opts.children].forEach((x, j) => { x.disabled = true; if (j === S_.ok) x.classList.add('ok'); else if (x === b) x.classList.add('bad'); });
+        feedback(ok ? T.M3_TAB_RIGHT.replace('{line}', LINES3[S_.ok].id) : T.M3_TAB_BETTER.replace('{line}', LINES3[S_.ok].id), [T[S_.fb]], ok ? 'ok' : 'bad');
+        await sleep(3200); feedback(null);
+        s++;
+        if (s < SITS.length) { await new Promise((r) => gsap.to(wrap, { opacity: 0, x: -30, duration: 0.3, onComplete: r })); gsap.set(wrap, { opacity: 1, x: 0 }); show(); locked = false; }
+        else { if (!review) await narrate('M3_TAB_02'); actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]); }
+      };
+    });
+    wrap.append(cust, opts);
+    gsap.fromTo(cust, { opacity: 0, y: 20, rotation: -2 }, { opacity: 1, y: 0, rotation: 0, duration: 0.5, ease: 'power2.out' });
+    gsap.fromTo(opts.children, { opacity: 0, y: 10 }, { opacity: 1, y: 0, stagger: 0.08, delay: 0.2, duration: 0.35 });
+  }
+  show();
+  if (!review) { await narrate('M3_TAB_01'); locked = false; }
+}
+
+// ----------------------------------------------------------------------
+// Station 5: the strategy wall – which three of the six statements are true?
+// ----------------------------------------------------------------------
+const STMT_OK = [1, 2, 5]; // statements 1..6
+async function sboardEnter(fly, review = false) {
+  await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
+  hint(T.M3_BRD_Q, T.M3_BRD_HINT);
+  const sel = new Set(); let locked = !review, checked = false;
+  const back = () => { stopNarration(); feedback(null); done.add('sboard'); leaveObject('sboard'); };
+  const cards = [1, 2, 3, 4, 5, 6].map((k) => {
+    const o = NS[`BRD3_card_${k}`]; const b = boxOf(o);
+    const [x0, y0] = toStage(new V3(b.min.x, b.max.y, b.max.z)), [x1, y1] = toStage(new V3(b.max.x, b.min.y, b.max.z));
+    const c = el('button', 'm3stmt'); Object.assign(c.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
+    c.append(el('span', null, T['M3_BRD_S' + k]), el('em')); closeUI.append(c);
+    c.onclick = () => { if (locked || checked) return; if (sel.has(k)) sel.delete(k); else if (sel.size < 3) sel.add(k); c.classList.toggle('sel', sel.has(k)); refresh(); };
+    return c;
+  });
+  const refresh = () => actions([...(review ? [{ label: T.UI_BACK, ghost: true, onClick: back }] : []), { label: T.M3_BRD_BTN, disabled: sel.size !== 3, onClick: check }]);
+  async function check() {
+    checked = true; actions([]); const right = [...sel].filter((k) => STMT_OK.includes(k)).length;
+    cards.forEach((c, j) => {
+      const k = j + 1, ok = STMT_OK.includes(k); c.classList.add(ok ? 'true' : 'false'); c.lastChild.textContent = ok ? '✓' : '✕';
+      if (!ok && T['M3_BRD_C' + k]) c.firstChild.textContent = T['M3_BRD_C' + k];
+    });
+    gsap.fromTo(cards, { scale: 0.96 }, { scale: 1, stagger: 0.08, duration: 0.35, ease: 'back.out(2)', clearProps: 'transform' });
+    feedback(right === 3 ? T.UI_CORRECT : T.M3_BRD_SCORE.replace('{n}', String(right)), [right === 3 ? T.M3_BRD_OK : T.M3_BRD_SOL], right === 3 ? 'ok' : 'bad');
+    await sleep(2500);
+    actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+  }
+  gsap.fromTo(cards, { opacity: 0, y: 12 }, { opacity: 1, y: 0, stagger: 0.07, duration: 0.4, clearProps: 'opacity,transform' });
+  refresh();
+  if (!review) { await narrate('M3_BRD_01'); locked = false; }
+}
+
+async function moduleEnd3() {
+  mode = 'busy'; hint(null); keys.clear();
+  const card = el('div'); card.id = 'endcard'; card.classList.add('m2end');
+  const sat = el('div'); sat.append(el('h3', null, T.M3_END_T)); const ul = el('ul', 'm3endlines');
+  for (const L of LINES3) { const li = el('li'); const dot = el('i'); dot.style.background = L.col; li.append(dot, el('b', null, L.id), el('span', null, T[L.tag])); ul.append(li); }
+  sat.append(ul); card.append(sat); closeUI.append(card);
+  gsap.fromTo(card, { opacity: 0, scale: 0.96, xPercent: -50, yPercent: -50 }, { opacity: 1, scale: 1, xPercent: -50, yPercent: -50, duration: 0.5, ease: 'power2.out' });
+  gsap.fromTo(ul.children, { opacity: 0, x: 16 }, { opacity: 1, x: 0, stagger: 0.7, delay: 1.0, duration: 0.5, clearProps: 'opacity,transform' });
+  await narrate('M3_END_01');
+  actions([{ label: T.UI_CONTINUE, onClick: async () => {
+    actions([]); await new Promise((res) => gsap.to(card, { opacity: 0, duration: 0.4, onComplete: res })); card.remove();
+    gsap.to(NS.DOR_leaf.rotation, { y: -1.35, duration: 1.8, ease: 'power2.inOut' }); R.doorOpen = true;
+    mode = 'room'; updateRing(); hint(T.UI_DOOR_OPEN);
+  } }]);
+}
+
 enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
 
 // ======================================================================
@@ -2255,6 +2556,8 @@ function abortStation() { // review: leave the station at once, whatever it is d
   if (k === 'book') { gsap.killTweensOf(BK); prep = async () => { await sleep(300); await openBook(0); }; }
   if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
   if (k === 'case') EXB_KEYS.forEach((_, i) => liftExhibit(i, false));
+  if (k === 'dispwall') DISP_KEYS.forEach((_, i) => popDisp(i, false));
+  if (k === 'vitrines') for (let i = 0; i < 4; i++) showJar(i, VT.placed[i], false);
   if (k === 'wall') { signPivots.forEach((pv) => { gsap.killTweensOf(pv.position); gsap.killTweensOf(pv.rotation); pv.position.z = -5.97; pv.rotation.z = 0; }); drawPlaque(1); }
   if (k === 'typewriter') { named.TW_paper.material.map = paperTex; named.TW_paper.material.needsUpdate = true; }
   leaveObject(k, prep).then(() => { staleUntil = performance.now() + 1500; }); // late calls of the old station still fall into this window
@@ -2267,11 +2570,14 @@ function resetStation(k) {
   if (k === 'pillars') { PIL.opened = new Set(); PIL.closed = false; PIL.tok++; }
   if (k === 'case') { CS.placed = [null, null, null, null]; CS.sel = null; EXB_KEYS.forEach((_, i) => liftExhibit(i, false)); }
   if (k === 'terminal') TQ.i = 0;
+  if (k === 'washroom') { WR.opened = new Set(); WR.closed = false; }
+  if (k === 'vitrines') { VT.placed = [false, false, false, false]; for (let i = 0; i < 4; i++) showJar(i, false); }
+  if (k === 'dispwall') { DW.opened = new Set(); DW.closed = false; DISP_KEYS.forEach((_, i) => popDisp(i, false)); }
   if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
 }
 if (REVIEW_MODE) {
   for (const k in ROOMS) { ROOMS[k].unlocked = true; ROOMS[k].doorOpen = true; }
-  NL.DOR_leaf.rotation.y = -1.35; named.DOR_leaf.rotation.y = -1.35; NC.DOR_leaf.rotation.y = -1.35;
+  NL.DOR_leaf.rotation.y = -1.35; named.DOR_leaf.rotation.y = -1.35; NC.DOR_leaf.rotation.y = -1.35; NS.DOR_leaf.rotation.y = -1.35;
   $('betaend').style.cursor = 'pointer';
   const bb = document.createElement('button'); bb.id = 'roombtn'; bb.className = 'btn ghost hidden'; bb.textContent = T.UI_BACK; stage.insertBefore(bb, $('toast'));
   bb.onclick = () => abortStation();
@@ -2306,6 +2612,7 @@ async function resumeFrom(p) { // straight back into the room and the spot where
   if (ROOMS.lobby.doorOpen) NL.DOR_leaf.rotation.y = -1.35;
   if (ROOMS.archive.doorOpen) named.DOR_leaf.rotation.y = -1.35;
   if (ROOMS.customer.doorOpen) NC.DOR_leaf.rotation.y = -1.35;
+  if (ROOMS.strategy.doorOpen) NS.DOR_leaf.rotation.y = -1.35;
   const c = CH[p.char]; player = c; scene.add(c.root); c.root.scale.setScalar(1); c.root.visible = true;
   CH[p.char === 'woman' ? 'man' : 'woman'].root.visible = false;
   enterRoom(p.room); setLayers({ [p.room]: true }); jumpToView(R.view); placeChar(c, ...p.pos); playAnim(c, 'idle', 0);
