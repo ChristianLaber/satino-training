@@ -344,6 +344,9 @@
  "M3_BRD_C6": "There is one universal key for the whole series.",
  "M3_BRD_OK": "All six statements judged correctly.",
  "M3_BRD_SCORE": "{n} of 6 right",
- "M3_BRD_SOL": "The board shows every statement with the right answer.",
- "M3_END_T": "Our four product lines"
+ "M3_BRD_SOL": "Every sheet on the board now shows the right answer and why.",
+ "M3_END_T": "Our four product lines",
+ "M3_BRD_NO": "Statement {i}",
+ "M3_BRD_YOURS_OK": "Your answer was right",
+ "M3_BRD_YOURS_BAD": "Your answer was wrong"
 }

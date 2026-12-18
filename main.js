@@ -2848,16 +2848,52 @@ function sheetDraw(k) {
     if (st.draw) st.draw(g, w, h); // filled in later (knowledge check result)
   };
 }
+const SHEET_BACK = [1, 2, 3, 4, 5, 6].map(() => ({ on: false, truth: true, right: true }));
+function sheetBackDraw(k) { // the back of a sheet: the answer, the statement and why – filled in after the tour
+  return (g, w, h) => {
+    g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1800; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.4)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+    const st = SHEET_BACK[k - 1]; if (!st.on) return;
+    const col = st.truth ? '#2e8b57' : '#c0392b', L = 48; g.textAlign = 'left';
+    g.fillStyle = '#8a7b6e'; g.font = '500 30px "Restart Hard"'; g.fillText(T.M3_BRD_NO.replace('{i}', String(k)).toUpperCase(), L, 125);
+    g.fillStyle = col; g.font = '800 118px "Restart Hard"'; g.fillText((st.truth ? T.M3_BRD_T : T.M3_BRD_F).toUpperCase(), L, 245);
+    g.fillStyle = '#8a7b6e'; g.font = '400 33px "Restart Hard"'; let y = wrap(g, '\u201C' + T['M3_BRD_S' + k] + '\u201D', L, 305, w - 2 * L, 42);
+    g.fillStyle = '#e4ddd2'; g.fillRect(L, y + 6, w - 2 * L, 3);
+    g.fillStyle = '#2b211b'; g.font = '500 43px "Restart Hard"'; wrap(g, T['M3_BRD_C' + k], L, y + 70, w - 2 * L, 54);
+    const by = h - 78, rc = st.right ? '#2e8b57' : '#c0392b';
+    g.fillStyle = st.right ? '#e6f2e8' : '#fbe9e7'; g.beginPath(); g.roundRect(L - 6, by - 50, w - 2 * L + 12, 76, 38); g.fill();
+    g.fillStyle = rc; g.font = '600 33px "Restart Hard"'; g.fillText(st.right ? T.M3_BRD_YOURS_OK : T.M3_BRD_YOURS_BAD, L + 22, by);
+  };
+}
 const SHEETS = [1, 2, 3, 4, 5, 6].map((k) => {
   const { b, gap, cw, ch, zf } = BOARD, col = (k - 1) % 3, row = Math.floor((k - 1) / 3);
   const grp = new THREE.Group(); grp.position.set(b.min.x + gap + col * (cw + gap) + cw / 2 - C3, b.max.y - gap - row * (ch + gap) - ch / 2, zf + 0.009); stratGltf.scene.add(grp);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(cw + 0.05, ch + 0.05), new THREE.MeshBasicMaterial({ map: SHEET_SH, transparent: true, opacity: 0.55, depthWrite: false })); sh.position.set(0.008, -0.012, -0.006); grp.add(sh);
-  const tex = canvasTex(600, Math.round(600 * ch / cw), sheetDraw(k), true);
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), lmat({ map: tex, roughness: 0.85 })); sheet.rotation.set(0, 0, [0.01, -0.008, 0.012, -0.012, 0.006, -0.01][k - 1]); grp.add(sheet);
-  const pin = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 14), new THREE.MeshPhysicalMaterial({ color: PINK, roughness: 0.25, clearcoat: 1, envMap: roomEnvS })); pin.position.set(0, ch / 2 - 0.035, 0.014); grp.add(pin);
-  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.016, 8), HYM_BASE.chrome); needle.rotation.x = Math.PI / 2; needle.position.set(0, ch / 2 - 0.035, 0.006); grp.add(needle);
-  return { grp, sheet, tex };
+  const th = Math.round(600 * ch / cw), tex = canvasTex(600, th, sheetDraw(k), true), btex = canvasTex(600, th, sheetBackDraw(k), true);
+  const fl = new THREE.Group(); fl.rotation.set(0, 0, [0.01, -0.008, 0.012, -0.012, 0.006, -0.01][k - 1]); grp.add(fl); // turns over after the tour
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), lmat({ map: tex, roughness: 0.85 })); fl.add(sheet);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), lmat({ map: btex, roughness: 0.85 })); back.rotation.y = Math.PI; back.position.z = -0.0006; fl.add(back);
+  const pg = new THREE.Group(); grp.add(pg);
+  const pinMat = new THREE.MeshPhysicalMaterial({ color: PINK, roughness: 0.25, clearcoat: 1, envMap: roomEnvS });
+  const pin = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 14), pinMat); pin.position.set(0, ch / 2 - 0.035, 0.014); pg.add(pin);
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.016, 8), HYM_BASE.chrome); needle.rotation.x = Math.PI / 2; needle.position.set(0, ch / 2 - 0.035, 0.006); pg.add(needle);
+  return { grp, sheet, tex, back, btex, fl, pg, pinMat, turned: false };
 });
+const PIN_COL = { ok: new THREE.Color('#2e8b57'), bad: new THREE.Color('#c0392b'), none: new THREE.Color(PINK) };
+async function turnSheet(i, over, pinCol) { // the pin comes out, the sheet turns over in the air, the pin goes back in (green or red)
+  const S = SHEETS[i]; if (S.turned === over) { S.pinMat.color.copy(pinCol); return; }
+  S.turned = over; CRISP_PAUSE++;
+  const tl = gsap.timeline();
+  tl.to(S.pg.position, { z: 0.07, duration: 0.25, ease: 'power2.out' })
+    .to(S.fl.position, { z: 0.05, duration: 0.3, ease: 'power2.out' }, 0.15)
+    .to(S.fl.rotation, { y: over ? Math.PI : 0, duration: 0.75, ease: 'power2.inOut' }, 0.2)
+    .to(S.fl.rotation, { x: 0.16, duration: 0.37, ease: 'sine.out', yoyo: true, repeat: 1 }, 0.2)
+    .to(S.fl.position, { z: 0, duration: 0.3, ease: 'power2.in' }, 0.85)
+    .add(() => S.pinMat.color.copy(pinCol), 1.05)
+    .to(S.pg.position, { z: 0, duration: 0.3, ease: 'back.out(2)' }, 1.05);
+  await new Promise((res) => tl.eventCallback('onComplete', res));
+  CRISP_PAUSE--;
+}
 const tableMeshes = [...stratMeshes(['TAB_']).filter((m) => m.visible), ...broMeshes.flat(), ...stratMeshes(['WRM_stub']), ...meshesOf([WR_TOWEL.g])]; // out of the way for close-ups of the vitrines (the table, the washroom wall stub)
 ROOM_MESHES.strategy = meshesOf([stratGltf.scene, doorLightS]);
 // ---------- views ----------
@@ -3138,6 +3174,7 @@ async function sboardEnter(fly, review = false) {
   else { await narrate('M3_BRD_01'); if (station !== 'sboard') return; actions([{ label: T.M3_BRD_GO, onClick: () => stop(0) }]); }
   async function stop(n) {
     actions([]); closeUI.querySelector('.m3talk')?.remove();
+    if (n === 0 && SHEETS.some((S) => S.turned)) { feedback(null); hint(T.M3_BRD_Q, ''); for (let i = 0; i < 6; i++) { turnSheet(i, false, PIN_COL.none); await sleep(150); } await sleep(1300); if (station !== 'sboard') return; }
     const S = TOUR[n]; hint(T.M3_BRD_Q, T.M3_BRD_STOP.replace('{i}', String(n + 1)));
     await flyTo(S.view(), n ? 1.2 : 1.5); if (station !== 'sboard') return;
     const [ax, ay] = toStage(S.at());
@@ -3160,19 +3197,12 @@ async function sboardEnter(fly, review = false) {
     actions([]); closeUI.querySelector('.m3talk')?.remove(); hint(T.M3_BRD_Q, '');
     await flyTo(sboardView(), 1.5); if (station !== 'sboard') return;
     const right = Object.values(answers).filter(Boolean).length;
-    const fb = boxOf(NS.BRD3_back), gap = 0.035, cw = (fb.max.x - fb.min.x - 4 * gap) / 3, chh = (fb.max.y - fb.min.y - 3 * gap) / 2; // the tiles fill the inside of the frame
-    const cards = [1, 2, 3, 4, 5, 6].map((k) => {
-      const cx0 = fb.min.x + gap + ((k - 1) % 3) * (cw + gap), cy1 = fb.max.y - gap - Math.floor((k - 1) / 3) * (chh + gap);
-      const [x0, y0] = toStage(new V3(cx0, cy1, fb.max.z + 0.01)), [x1, y1] = toStage(new V3(cx0 + cw, cy1 - chh, fb.max.z + 0.01));
-      const ok = STMT_OK.includes(k), c = el('div', 'm3stmt ' + (ok ? 'true' : 'false')); Object.assign(c.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' });
-      c.append(el('span', null, ok ? T['M3_BRD_S' + k] : T['M3_BRD_C' + k]), el('em', null, ok ? '✓' : '✕'));
-      if (answers[k] === false) c.classList.add('miss');
-      closeUI.append(c); return c;
-    });
-    gsap.fromTo(cards, { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, stagger: 0.08, duration: 0.35, ease: 'back.out(2)', clearProps: 'transform' });
+    for (let k = 1; k <= 6; k++) { Object.assign(SHEET_BACK[k - 1], { on: true, truth: STMT_OK.includes(k), right: answers[k] !== false }); SHEETS[k - 1].btex.userData.crisp.redraw(); }
+    for (let k = 1; k <= 6; k++) { turnSheet(k - 1, true, answers[k] === false ? PIN_COL.bad : PIN_COL.ok); await sleep(380); if (station !== 'sboard') return; }
+    await sleep(1100); if (station !== 'sboard') return;
     feedback(right === 6 ? T.UI_CORRECT : T.M3_BRD_SCORE.replace('{n}', String(right)), [right === 6 ? T.M3_BRD_OK : T.M3_BRD_SOL], right >= 5 ? 'ok' : 'bad');
     await sleep(2000);
-    actions([{ label: T.M3_BRD_AGAIN, ghost: true, onClick: () => { feedback(null); cards.forEach((c) => c.remove()); stop(0); } }, { label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+    actions([{ label: T.M3_BRD_AGAIN, ghost: true, onClick: () => { feedback(null); stop(0); } }, { label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
   }
 }
 
