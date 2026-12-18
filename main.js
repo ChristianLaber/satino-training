@@ -2001,7 +2001,7 @@ const EXB_KEYS = ['EXB_award', 'EXB_bale', 'EXB_cert', 'EXB_disp'];
 const fovFor = (vh, d = 24) => deg(2 * Math.atan(vh / 2 / d));
 const pillarsView = () => ({ target: bv(PIL_X, 3.55, 1.5), dir: new V3(1, 0.2, 0.1).normalize(), up: UP, dist: 24, fov: fovFor(3.5) });
 const caseView = () => ({ target: bv(4.36, 5.6, 0.96), dir: new V3(0, 0.32, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.95) });
-const hygView = () => ({ target: bv(0.2, 1.08, 1.43), dir: new V3(1, 0, 0), up: UP, dist: 24, fov: fovFor(1.15) });
+const hygView = () => ({ target: bv(0.2, 1.1, 1.42), dir: new V3(1, 0.3, 0.05).normalize(), up: UP, dist: 24, fov: fovFor(1.21) }); // a little from the side and above, so the curved front and its gloss read
 Object.assign(OBJ, {
   pillars: { spot: bv(5.0, 3.4, 0), yaw: -Math.PI / 2, meshes: custMeshes(['PIL_']), glow: custMeshes(['PIL_col_']), view: pillarsView, enter: pillarsEnter, review: (fly) => pillarsEnter(fly, true), hide: () => charMeshes() },
   case: { spot: bv(4.4, 4.95, 0), yaw: Math.PI, meshes: custMeshes(['CASE_', 'EXB_']), glow: custMeshes(['CASE_body', 'CASE_top']), view: caseView, enter: caseEnter, review: (fly) => caseEnter(fly, true), hide: () => [...charMeshes(), ...custMeshes(['PIL_'])] },
@@ -2200,7 +2200,7 @@ function tearTowel3D(t) { // the sheet tears off at the slot and drops away
 const HAND_SVG = '<svg viewBox="0 0 64 64" width="64" height="64"><path d="M26 30V10a5 5 0 0 1 10 0v16l12 3a6 6 0 0 1 4.5 7l-3 15a8 8 0 0 1-8 6H31a8 8 0 0 1-6.3-3L13 39a4.5 4.5 0 0 1 6.6-6.1z" fill="#ffffff" stroke="#1d1d1b" stroke-width="3" stroke-linejoin="round"/></svg>';
 function drawQuestion(g, w, h, st) { // first towel: question and the three estimates, printed on the paper
   const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 44px "Restart Hard"'; g.textBaseline = 'alphabetic';
-  let y = wrapText(g, T.M2_HYG_Q, pad, 92, w - pad * 2, 54) + 14; const regs = [];
+  let y = wrapText(g, T.M2_HYG_Q, pad, 128, w - pad * 2, 54) + 14; const regs = [];
   [1, 2, 3].forEach((k) => {
     const r = { id: k, x: pad, y, w: w - pad * 2, h: 96 }, ok = st.answered && k === 2, bad = st.answered && st.pick === k && k !== 2;
     g.fillStyle = ok ? 'rgba(46,139,87,0.16)' : bad ? 'rgba(192,57,43,0.14)' : st.hover === k ? 'rgba(225,0,125,0.08)' : 'rgba(255,255,255,0.55)';
@@ -2213,7 +2213,7 @@ function drawQuestion(g, w, h, st) { // first towel: question and the three esti
   return st.answered ? [] : regs;
 }
 function drawFacts(g, w, h, st) { // second towel: what sets Satino apart
-  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 46px "Restart Hard"'; let y = wrapText(g, T.M2_HYG_F_H, pad, 96, w - pad * 2, 56) + 24;
+  const pad = 40; g.fillStyle = '#1d1d1b'; g.font = '700 46px "Restart Hard"'; let y = wrapText(g, T.M2_HYG_F_H, pad, 128, w - pad * 2, 56) + 24;
   for (let f = 1; f <= (st.n ?? 3); f++) { g.fillStyle = PINK; g.beginPath(); g.arc(pad + 10, y - 13, 10, 0, 7); g.fill(); g.fillStyle = '#2b2b2b'; g.font = '300 38px "Restart Hard"'; y = wrapText(g, T['M2_HYG_F' + f], pad + 36, y, w - pad * 2 - 36, 48) + 26; }
   return [];
 }
@@ -2653,7 +2653,7 @@ function hySheet(w, len, parent, x, y, z, tilt = 0.18, mat = HYM_BASE.paper) { /
   geo.computeVertexNormals(); const m = mesh(geo, mat, parent, x, y, z); m.rotation.x = tilt; return m;
 }
 // kind: 'S' folded towels, 'XL' Interfold XL, 'AC' AutoCut, 'SOAP'. Local frame: x width, y up, z out of the wall; origin at the back, centre height.
-const HY_DIMS = { S: [0.31, 0.38, 0.13], XL: [0.29, 0.56, 0.14], AC: [0.33, 0.4, 0.2], SOAP: [0.12, 0.25, 0.11] };
+const HY_DIMS = { R2: [0.43, 0.55, 0.19], S: [0.31, 0.38, 0.13], XL: [0.29, 0.56, 0.14], AC: [0.33, 0.4, 0.2], SOAP: [0.12, 0.25, 0.11] };
 function hyginity(kind, parts = null) {
   const [w, h, d] = HY_DIMS[kind], g = new THREE.Group(), tf = kind === 'SOAP' ? 0.03 : 0.04, db = d - tf;
   const grp = (k) => (parts ? parts[k] : g);
@@ -2662,15 +2662,26 @@ function hyginity(kind, parts = null) {
   const body = mesh(roundBox(w - 0.012, h - 0.012, db, 0.014), HYM.body, grp('body'), 0, 0, db / 2);
   const band = mesh(roundBox(w - 0.006, h - 0.03, 0.024, 0.01), HYM.smoke, grp('body'), 0, 0.004, db - 0.006); band.renderOrder = 2;
   const front = mesh(lipify(roundBox(w, h, tf, kind === 'SOAP' ? 0.014 : 0.02, 28), h, kind === 'XL' ? 0.17 : 0.13, kind === 'SOAP' ? 0.02 : 0.045), HYM.front, grp('front'), 0, 0, db + tf / 2);
-  const logo = mesh(new THREE.PlaneGeometry(w * 0.34, w * 0.34 * 0.32), new THREE.MeshStandardMaterial({ map: HY_LOGO, transparent: true, roughness: 0.4, envMap: roomEnvS }), grp('front'), 0, h / 2 - (kind === 'SOAP' ? 0.035 : 0.06), d + 0.0012);
+  const logo = mesh(new THREE.PlaneGeometry(w * 0.34, w * 0.34 * 0.32), new THREE.MeshStandardMaterial({ map: HY_LOGO, transparent: true, roughness: 0.4, envMap: roomEnvS }), grp('front'), 0, h / 2 - (kind === 'SOAP' ? 0.035 : kind === 'R2' ? 0.09 : 0.06), d + 0.0012);
   mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 24), HYM.dark, grp('front'), 0, h / 2 + 0.001, db + tf * 0.4); // lock on top
   if (kind === 'S' || kind === 'XL') hySheet(w * 0.55, 0.075, grp('paper'), 0, -h / 2 + 0.01, db + 0.012, 0.18, HYM.paper);
+  if (kind === 'R2') mesh(roundBox(0.33, 0.012, 0.05, 0.005, 8), HYM.dark, grp('body'), 0, -h / 2 - 0.001, 0.13); // the dispensing slot underneath
   if (kind === 'AC') { mesh(roundBox(w * 0.64, 0.055, d * 0.7, 0.014), HYM.dark, grp('body'), 0, -h / 2 - 0.022, d * 0.35); hySheet(w * 0.5, 0.06, grp('paper'), 0, -h / 2 - 0.045, d * 0.55, 0.3, HYM.paper); }
   if (kind === 'SOAP') { mesh(roundBox(0.07, 0.028, 0.03, 0.01), HYM.dark, grp('front'), 0, -h / 2 + 0.01, d + 0.004); mesh(new THREE.CylinderGeometry(0.005, 0.004, 0.018, 16), HYM.dark, grp('body'), 0, -h / 2 - 0.01, db * 0.55); }
   return { g, front, body, logo };
 }
 function placeHy(kind, x, y, z, rotY) { const H = hyginity(kind); H.g.position.copy(lp(x, y, z)); H.g.rotation.y = rotY; LIVE3.add(H.g); return H; }
 const HYW = [placeHy('S', 0.05, 2.45, 1.62, Math.PI / 2), placeHy('XL', 0.05, 3.2, 1.6, Math.PI / 2), placeHy('AC', 0.05, 3.86, 1.66, Math.PI / 2), placeHy('SOAP', 0.05, 4.45, 1.6, Math.PI / 2)];
+// room 2: the HYGINITY dispenser of the customer world is live as well (feedback Dec 18); the baked one stays as an invisible click and halo shape
+const HY2 = (() => {
+  const H = hyginity('R2'); H.g.position.copy(lp(0.0, 1.08, 1.675)); H.g.rotation.y = Math.PI / 2; custGltf.scene.add(H.g);
+  H.g.traverse((o) => { if (o.isMesh && o.material.envMap) { o.material.envMap = roomEnvC; o.material.needsUpdate = true; } });
+  for (const n of ['HYG_back', 'HYG_body', 'HYG_logo_print', 'HYG_slot', 'HYG_window']) if (NC[n]) { NC[n].material = NC[n].material.clone(); Object.assign(NC[n].material, { colorWrite: false, depthWrite: false }); }
+  if (NC.HYG_towel) NC.HYG_towel.visible = false;
+  const tab = hySheet(TWL.W, 0.07, H.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, TWL.x, 0.12, HYM_BASE.paper.clone()); NC.HYG_towel = tab; // the sheet tab that hangs out in the room view
+  glowable.push({ k: 'hyginity', o: H.front, base: H.front.material.color.clone(), std: true });
+  return H;
+})();
 const WR_TOWEL = placeHy('S', 0.4, 1.62, 1.42, 0), WR_SOAP = placeHy('SOAP', 0.03, 1.28, 1.2, Math.PI / 2);
 // washbasin: ceramic with a real bowl, chrome tap and waste pipe
 const BASIN = new THREE.Group(); BASIN.position.copy(lp(0.03, 0.78, 0.9)); BASIN.rotation.y = Math.PI / 2; LIVE3.add(BASIN);
