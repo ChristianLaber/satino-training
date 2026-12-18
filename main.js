@@ -2933,7 +2933,6 @@ ROOMS.strategy = { key: 'strategy', n: 3, x: C3, nav: NAV_STRATEGY, order: ['was
   allDone: () => moduleEnd3(), reviewEnd: () => moduleEnd3(), exit: () => toNextRoom(), root: stratGltf.scene };
 ROOMS.customer.exit = () => goToRoom('customer', 'strategy');
 SLOT_ROOM[3] = 'strategy';
-for (const id of ['M3_ROOM_01', 'M3_WRM_01', 'M3_WRM_02', 'M3_VIT_01', 'M3_VIT_02', 'M3_HYG_01', 'M3_HYG_02', 'M3_TAB_01', 'M3_TAB_02', 'M3_BRD_01', 'M3_END_01']) PENDING_AUDIO.add(id); // not recorded yet
 
 // ----------------------------------------------------------------------
 // Station 1: the sample washroom – four points; the camera moves to each product, its text pops up, "back" returns
