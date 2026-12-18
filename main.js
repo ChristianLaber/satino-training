@@ -2172,17 +2172,18 @@ function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and ret
 function towelHit(t) { const h = ray.intersectObject(t.mesh); return h.length && h[0].uv ? h[0].uv : null; }
 function towelRegion(t) { const uv = towelHit(t); if (!uv) return null; const x = uv.x * TWL.CW, y = (1 - uv.y) * TWL.CH; const r = t.regions.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h); return r ? r.id : null; }
 function removeTowels() { if (TWS.off) TWS.off(); TWS.off = null; TWS.hand?.remove(); TWS.hand = null; for (const t of TWS.items) { crispOff(t.crisp); t.crisp = null; scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mat.dispose(); t.tex.dispose(); } TWS.items = []; }
-function pullTowel(t, onPulled) { // drag the sheet down (or click it): it comes out of the slot; a hand shows how
+async function pullTowel(t, onPulled, ready = null) { // drag the sheet down (or click it): it comes out of the slot; a hand shows how – only once the speaker has finished
   const tab = 0.07, full = TWL.L;
   gsap.to({ v: 0 }, { v: tab, duration: 0.7, ease: 'power2.out', onUpdate() { t.set(this.targets()[0].v); } });
+  if (ready) { await ready; if (!TWS.items.includes(t)) return; }
   const [hx, hy] = toStage(bv(TWL.x + 0.02, TWL.y + TWL.W / 2 + 0.02, TWL.z - tab + 0.02));
   const hand = el('div', 'm2hand'); hand.innerHTML = HAND_SVG; Object.assign(hand.style, { left: hx + 'px', top: hy - 30 + 'px' }); closeUI.append(hand); TWS.hand = hand;
   const cvs = renderer.domElement; let drag = null;
   const down = (e) => { if (t.pulled) return; setNdc(e); if (!towelHit(t)) return; e.preventDefault(); drag = { y0: e.clientY, p0: t.pull, moved: false }; hand.style.opacity = 0; };
-  const move = (e) => { if (!drag) { if (!t.pulled) { setNdc(e); cvs.style.cursor = towelHit(t) ? 'grab' : ''; } return; } const dy = (e.clientY - drag.y0) / SCALE; if (Math.abs(dy) > 5) drag.moved = true; t.set(Math.max(tab, Math.min(full, drag.p0 + dy / (1080 / 1.15)))); };
+  const move = (e) => { if (!drag) { if (!t.pulled) { setNdc(e); cvs.style.cursor = towelHit(t) ? 'grab' : ''; } return; } const dy = (e.clientY - drag.y0) / SCALE; if (Math.abs(dy) > 5) drag.moved = true; t.set(Math.max(tab, Math.min(full, drag.p0 + dy / (1080 / 1.15)))); if (t.pull - tab > 0.045) { drag = null; finish(); } }; // a short pull is enough: then it slides out by itself
   const up = () => {
     if (!drag) return; const d = drag; drag = null;
-    if (!d.moved || t.pull - tab > 0.1) finish();
+    if (!d.moved || t.pull - tab > 0.02) finish();
     else { hand.style.opacity = ''; gsap.to({ v: t.pull }, { v: tab, duration: 0.5, ease: 'elastic.out(1, 0.5)', onUpdate() { t.set(this.targets()[0].v); } }); }
   };
   const finish = () => {
@@ -2223,7 +2224,7 @@ async function hygEnter(fly, review = false) {
   hint(T.M2_HYG_TITLE, T.M2_HYG_PULL);
   const back = () => { stopNarration(); note(null); closeClick = null; closeHover = null; removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; done.add('hyginity'); leaveObject('hyginity'); };
   if (review) actions([{ label: T.UI_BACK, onClick: back }]);
-  if (!review) narrate('M2_HYG_01');
+  const intro = review ? null : narrate('M2_HYG_01');
   const st = {}; const t1 = makeTowel3D((g, w, h) => drawQuestion(g, w, h, st));
   pullTowel(t1, () => {
     hint(T.M2_HYG_TITLE, T.M2_HYG_HINT);
@@ -2241,9 +2242,9 @@ async function hygEnter(fly, review = false) {
         for (let k = 1; k <= 3; k++) { fs.n = k; t2.redraw(); await sleep(review ? 200 : 900); }
         await talk;
         actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
-      });
+      }, talk);
     };
-  });
+  }, intro);
 }
 
 // ----------------------------------------------------------------------
@@ -2678,7 +2679,7 @@ const HY2 = (() => {
   H.g.traverse((o) => { if (o.isMesh && o.material.envMap) { o.material.envMap = roomEnvC; o.material.needsUpdate = true; } });
   for (const n of ['HYG_back', 'HYG_body', 'HYG_logo_print', 'HYG_slot', 'HYG_window']) if (NC[n]) { NC[n].material = NC[n].material.clone(); Object.assign(NC[n].material, { colorWrite: false, depthWrite: false }); }
   if (NC.HYG_towel) NC.HYG_towel.visible = false;
-  const tab = hySheet(TWL.W, 0.07, H.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, TWL.x, 0.12, HYM_BASE.paper.clone()); NC.HYG_towel = tab; // the sheet tab that hangs out in the room view
+  const tab = hySheet(TWL.W, 0.07, H.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, TWL.x, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnvC })); NC.HYG_towel = tab; // the sheet tab that hangs out in the room view
   glowable.push({ k: 'hyginity', o: H.front, base: H.front.material.color.clone(), std: true });
   return H;
 })();
@@ -3458,6 +3459,7 @@ function frame() {
   for (const gk of glowKeys) HALO_LAYERS.forEach(([, a], i) => { haloMats[gk][i].uniforms.uAlpha.value = Math.min(1, 1.35 * a) * glowLevel * (0.3 + 0.7 * pulse); });
   updateNeon(dt, tGlow);
   if (REVIEW_MODE) updateBackBtn();
+  if (TWS.items.length && NC.HYG_towel?.visible) NC.HYG_towel.visible = false; // the hanging tab never shows while a real sheet is out
   updateCrisp();
   if (stageMode) renderer.render(STAGE.scene, STAGE.cam); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
