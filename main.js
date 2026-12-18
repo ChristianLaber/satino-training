@@ -29,11 +29,13 @@ renderer.toneMappingExposure = 1.65; // feedback Dec 2026: lighter overall (was 
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.prepend(renderer.domElement);
-let SCALE = 1;
+let SCALE = 1, STAGE_RECT = { left: 0, top: 0 }; // where the stage sits on the screen, in screen pixels (from fit(), so it does not depend on how a browser reports zoomed boxes)
+const ptStage = (cx, cy) => [(cx - STAGE_RECT.left) / SCALE, (cy - STAGE_RECT.top) / SCALE]; // a pointer position in stage pixels
+const domScale = () => stage.getBoundingClientRect().width / 1920; // how getBoundingClientRect measures inside the stage (older browsers report zoomed boxes unscaled)
 const ZOOM = CSS.supports('zoom', '0.5'); // CSS zoom lays text out at the real pixel size, so it stays crisp (a scale transform blurs it)
 function fit() {
   SCALE = Math.min(innerWidth / 1920, innerHeight / 1080);
-  const left = Math.round((innerWidth - 1920 * SCALE) / 2), top = Math.round((innerHeight - 1080 * SCALE) / 2);
+  const left = Math.round((innerWidth - 1920 * SCALE) / 2), top = Math.round((innerHeight - 1080 * SCALE) / 2); STAGE_RECT = { left, top };
   if (ZOOM) { stage.style.zoom = SCALE; stage.style.transform = 'none'; stage.style.left = `${left / SCALE}px`; stage.style.top = `${top / SCALE}px`; }
   else { stage.style.transform = `scale(${SCALE})`; stage.style.left = `${left}px`; stage.style.top = `${top}px`; }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * SCALE);
@@ -871,7 +873,7 @@ function updateLocomotion(dt) {
 // ======================================================================
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const floorPlane = new THREE.Plane(new V3(0, 1, 0), 0);
-function setNdc(e) { const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, mode === 'choose' ? STAGE.cam : camera); }
+function setNdc(e) { const [x, y] = ptStage(e.clientX, e.clientY); ndc.set((x / 1920) * 2 - 1, -(y / 1080) * 2 + 1); ray.setFromCamera(ndc, mode === 'choose' ? STAGE.cam : camera); }
 function hitObject() {
   for (const k of ORDER) { const h = ray.intersectObjects(OBJ[k].meshes, true); if (h.length) return { k, d: h[0].distance }; }
   return null;
@@ -1430,7 +1432,7 @@ async function typewriterEnter(fly, review = false) {
     const b = chips[id];
     b.onpointerdown = (e) => {
       if (TWX.locked || TWX.solved) return; e.preventDefault();
-      const r = stage.getBoundingClientRect(), sx = (x) => (x - r.left) / SCALE, sy = (y) => (y - r.top) / SCALE;
+      const sx = (x) => ptStage(x, 0)[0], sy = (y) => ptStage(0, y)[1];
       const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
       const move = (ev) => {
         if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { ghost = b.cloneNode(true); ghost.style.fontSize = getComputedStyle(b).fontSize; ghost.style.background = '#fbf8f0'; ghost.classList.add('dragghost'); ghost.classList.remove('sel'); closeUI.append(ghost); b.style.opacity = '0.35'; }
@@ -1902,8 +1904,8 @@ async function postcardsEnter(fly, review = false) {
   await narrate('M0_CARD_01'); locked = false;
   async function post() {
     locked = true; actions([]); hint(null);
-    const slot = toStage(boxOf(NL.MBX_slot).getCenter(new V3())), r = pc.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-    const cx = (r.left + r.width / 2 - sr.left) / SCALE, cy = (r.top + r.height / 2 - sr.top) / SCALE;
+    const slot = toStage(boxOf(NL.MBX_slot).getCenter(new V3())), r = pc.getBoundingClientRect(), sr = stage.getBoundingClientRect(), f = domScale();
+    const cx = (r.left + r.width / 2 - sr.left) / f, cy = (r.top + r.height / 2 - sr.top) / f;
     const flap = NL.MBX_flap; gsap.to(flap.rotation, { x: -0.9, duration: 0.35, ease: 'power2.out' });
     await new Promise((res) => gsap.to(pc, { x: slot[0] - cx, y: slot[1] - cy, scale: 0.04, rotation: 10, duration: 1.0, ease: 'power2.in', onComplete: res }));
     pc.remove(); gsap.to(flap.rotation, { x: 0, duration: 0.5, ease: 'bounce.out' });
@@ -2065,7 +2067,7 @@ async function caseEnter(fly, review = false) {
   await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top';
   hint(T.M2_CASE_Q, T.M2_CASE_HINT);
   let locked = true, sel = null;
-  const sx = (x) => (x - stage.getBoundingClientRect().left) / SCALE, sy = (y) => (y - stage.getBoundingClientRect().top) / SCALE;
+  const sx = (x) => ptStage(x, 0)[0], sy = (y) => ptStage(0, y)[1];
   const cards = EXB_X.map((x, i) => { // what the exhibit shows
     const c = el('div', 'm2ex'); if (i === 0) c.append(el('i', 'm2reddot', 'red dot')); c.append(el('span', null, T['M2_CASE_E' + (i + 1)]));
     const [px, py] = toStage(bv(x, 5.73, 1.04)); Object.assign(c.style, { left: px + 'px', top: py + 'px' }); closeUI.append(c); return c;
@@ -2306,8 +2308,8 @@ async function termEnter(fly, review = false) {
   async function decide(right, from = 0) {
     if (locked || !card) return; locked = true;
     const id = card.dataset.id, ok = right === TERM_OK.includes(id), c = card;
-    const rect = c.getBoundingClientRect(), sr = scr.getBoundingClientRect();
-    const cx = (rect.left + rect.width / 2 - sr.left) / SCALE, cy = (rect.top + rect.height / 2 - sr.top) / SCALE;
+    const rect = c.getBoundingClientRect(), sr = scr.getBoundingClientRect(), f = domScale();
+    const cx = (rect.left + rect.width / 2 - sr.left) / f, cy = (rect.top + rect.height / 2 - sr.top) / f;
     if (ok) {
       why.textContent = ''; dotEls[TQ.i].classList.add('ok'); burst(scr, cx, cy, right ? '#2e8b57' : '#9aa0a6');
       c.querySelector(right ? '.yes' : '.no').style.opacity = 1;
@@ -2330,7 +2332,7 @@ async function termEnter(fly, review = false) {
     const row = el('div', 'm2tpill'); for (const id of TERM_OK) row.append(el('span', null, T[id])); ty.append(row); scr.append(ty);
     gsap.fromTo(ty, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(1.6)' });
     gsap.fromTo(row.children, { opacity: 0, y: 12 }, { opacity: 1, y: 0, stagger: 0.15, delay: 0.3, duration: 0.4 });
-    const sr = scr.getBoundingClientRect(); for (const fx of [0.25, 0.5, 0.75]) burst(scr, sr.width / SCALE * fx, sr.height / SCALE * 0.35, '#2e8b57', 16);
+    const sr = scr.getBoundingClientRect(), f = domScale(); for (const fx of [0.25, 0.5, 0.75]) burst(scr, sr.width / f * fx, sr.height / f * 0.35, '#2e8b57', 16);
     if (!review) await narrate('M2_TERM_02'); else await sleep(1500);
     actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
   }
@@ -2632,7 +2634,7 @@ function lipify(geo, h, len, out, down = 0.01) { // the HYGINITY front: its lowe
   for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < y0) { const s = (y0 - y) / len; p.setZ(i, p.getZ(i) + out * s * s); p.setY(i, y - down * s * s); p.setX(i, p.getX(i) * (1 + 0.05 * s * s)); } }
   geo.computeVertexNormals(); return geo;
 }
-const HYM = {
+const HYM_BASE = {
   front: new THREE.MeshPhysicalMaterial({ color: '#030304', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05, envMap: roomEnvS, envMapIntensity: 0.55 }),
   body: new THREE.MeshStandardMaterial({ color: '#08090a', roughness: 0.5, envMap: roomEnvS, envMapIntensity: 0.6 }),
   smoke: new THREE.MeshPhysicalMaterial({ color: '#4a4f57', roughness: 0.08, transparent: true, opacity: 0.55, envMap: roomEnvS, envMapIntensity: 1.2, depthWrite: false }),
@@ -2641,27 +2643,29 @@ const HYM = {
   chrome: new THREE.MeshStandardMaterial({ color: '#e9ecef', metalness: 1, roughness: 0.1, envMap: roomEnvS, envMapIntensity: 1.3 }),
   ceramic: new THREE.MeshPhysicalMaterial({ color: '#fbfbf9', roughness: 0.18, clearcoat: 0.6, clearcoatRoughness: 0.12, envMap: roomEnvS, envMapIntensity: 0.9 }),
 };
+const HYM = HYM_BASE; // shared materials for the basin and the exploded parts
 const HY_LOGO = canvasTex(512, 160, (c, w, h) => { c.clearRect(0, 0, w, h); const lw = 400; c.drawImage(tinted(logoImg, '#8d9096', lw, lw * LOGO_AR), (w - lw) / 2, (h - lw * LOGO_AR) / 2); }, true);
 const WALL_SH = canvasTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(40,30,22,0.5)'); r.addColorStop(0.7, 'rgba(40,30,22,0.22)'); r.addColorStop(1, 'rgba(40,30,22,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }, true);
 function mesh(geo, mat, parent, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
-function hySheet(w, len, parent, x, y, z, tilt = 0.18) { // a paper towel hanging out of the slot, softly curved
+function hySheet(w, len, parent, x, y, z, tilt = 0.18, mat = HYM_BASE.paper) { // a paper towel hanging out of the slot, softly curved
   const geo = new THREE.PlaneGeometry(w, len, 4, 8); geo.translate(0, -len / 2, 0); const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) { const t = -p.getY(i) / len; p.setZ(i, 0.025 * t * t + 0.004 * Math.sin(p.getX(i) * 40)); }
-  geo.computeVertexNormals(); const m = mesh(geo, HYM.paper, parent, x, y, z); m.rotation.x = tilt; return m;
+  geo.computeVertexNormals(); const m = mesh(geo, mat, parent, x, y, z); m.rotation.x = tilt; return m;
 }
 // kind: 'S' folded towels, 'XL' Interfold XL, 'AC' AutoCut, 'SOAP'. Local frame: x width, y up, z out of the wall; origin at the back, centre height.
 const HY_DIMS = { S: [0.31, 0.38, 0.13], XL: [0.29, 0.56, 0.14], AC: [0.33, 0.4, 0.2], SOAP: [0.12, 0.25, 0.11] };
 function hyginity(kind, parts = null) {
   const [w, h, d] = HY_DIMS[kind], g = new THREE.Group(), tf = kind === 'SOAP' ? 0.03 : 0.04, db = d - tf;
   const grp = (k) => (parts ? parts[k] : g);
+  const HYM = Object.fromEntries(Object.entries(HYM_BASE).map(([k, m]) => [k, m.clone()])); // own materials: fading one dispenser must not fade the others
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.12, h + 0.14), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false })); sh.position.set(0, -0.02, 0.002); g.add(sh);
   const body = mesh(roundBox(w - 0.012, h - 0.012, db, 0.014), HYM.body, grp('body'), 0, 0, db / 2);
   const band = mesh(roundBox(w - 0.006, h - 0.03, 0.024, 0.01), HYM.smoke, grp('body'), 0, 0.004, db - 0.006); band.renderOrder = 2;
   const front = mesh(lipify(roundBox(w, h, tf, kind === 'SOAP' ? 0.014 : 0.02, 28), h, kind === 'XL' ? 0.17 : 0.13, kind === 'SOAP' ? 0.02 : 0.045), HYM.front, grp('front'), 0, 0, db + tf / 2);
   const logo = mesh(new THREE.PlaneGeometry(w * 0.34, w * 0.34 * 0.32), new THREE.MeshStandardMaterial({ map: HY_LOGO, transparent: true, roughness: 0.4, envMap: roomEnvS }), grp('front'), 0, h / 2 - (kind === 'SOAP' ? 0.035 : 0.06), d + 0.0012);
   mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 24), HYM.dark, grp('front'), 0, h / 2 + 0.001, db + tf * 0.4); // lock on top
-  if (kind === 'S' || kind === 'XL') hySheet(w * 0.55, 0.075, grp('paper'), 0, -h / 2 + 0.01, db + 0.012);
-  if (kind === 'AC') { mesh(roundBox(w * 0.64, 0.055, d * 0.7, 0.014), HYM.dark, grp('body'), 0, -h / 2 - 0.022, d * 0.35); hySheet(w * 0.5, 0.06, grp('paper'), 0, -h / 2 - 0.045, d * 0.55, 0.3); }
+  if (kind === 'S' || kind === 'XL') hySheet(w * 0.55, 0.075, grp('paper'), 0, -h / 2 + 0.01, db + 0.012, 0.18, HYM.paper);
+  if (kind === 'AC') { mesh(roundBox(w * 0.64, 0.055, d * 0.7, 0.014), HYM.dark, grp('body'), 0, -h / 2 - 0.022, d * 0.35); hySheet(w * 0.5, 0.06, grp('paper'), 0, -h / 2 - 0.045, d * 0.55, 0.3, HYM.paper); }
   if (kind === 'SOAP') { mesh(roundBox(0.07, 0.028, 0.03, 0.01), HYM.dark, grp('front'), 0, -h / 2 + 0.01, d + 0.004); mesh(new THREE.CylinderGeometry(0.005, 0.004, 0.018, 16), HYM.dark, grp('body'), 0, -h / 2 - 0.01, db * 0.55); }
   return { g, front, body, logo };
 }
@@ -2708,11 +2712,42 @@ XP.root.visible = false;
     const sc = mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.004, 16), HYM.dark, plate, sx * 0.05, sy * 0.08, 0.009); sc.rotation.x = Math.PI / 2;
   }
   const [w, h, d] = HY_DIMS.XL, tf = 0.04, db = d - tf;
-  const housing = part(); hyginityParts(housing, 'body');
-  const paper = part(); // 2: folded hand towels, one sheet hanging out
-  const folds = canvasTex(64, 512, (c, ww, hh) => { c.fillStyle = '#f6f4ef'; c.fillRect(0, 0, ww, hh); c.fillStyle = 'rgba(120,110,95,0.22)'; for (let y = 0; y < hh; y += 9) c.fillRect(0, y, ww, 1.5); }, true);
-  mesh(new THREE.BoxGeometry(0.22, 0.38, 0.075), new THREE.MeshStandardMaterial({ map: folds, roughness: 0.95, envMap: roomEnvS, envMapIntensity: 0.5 }), paper, 0, 0.03, db * 0.5);
-  hySheet(0.16, 0.1, paper, 0, -0.16, db * 0.5 + 0.03, 0.1);
+  const housing = part(); // 1: the housing as an open shell – back, walls, the paper compartment with guides and the dispensing slot
+  { const hw = w - 0.012, hh = h - 0.012, t = 0.006, inner = new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.7, envMap: roomEnvS, envMapIntensity: 0.4 });
+    mesh(roundBox(hw, hh, 0.01, 0.012, 16), HYM.body, housing, 0, 0, 0.005);
+    for (const sx of [-1, 1]) mesh(roundBox(t, hh, db, 0.003, 10), HYM.body, housing, sx * (hw / 2 - t / 2), 0, db / 2);
+    mesh(roundBox(hw, t, db, 0.003, 10), HYM.body, housing, 0, hh / 2 - t / 2, db / 2);
+    for (const sx of [-1, 1]) mesh(roundBox((hw - 0.07) / 2, t, db, 0.003, 10), HYM.body, housing, sx * (hw / 4 + 0.0175), -hh / 2 + t / 2, db / 2); // bottom with the slot in the middle
+    mesh(new THREE.PlaneGeometry(hw - 0.016, hh - 0.016), inner, housing, 0, 0, 0.0102);
+    for (const sx of [-1, 1]) mesh(roundBox(0.008, hh * 0.75, 0.02, 0.003, 8), inner, housing, sx * 0.08, 0.02, 0.02); // paper guides
+    mesh(roundBox(0.05, 0.03, 0.03, 0.006, 8), HYM.dark, housing, 0, hh / 2 - 0.03, 0.025); // lock mechanism
+    mesh(roundBox(0.08, 0.01, 0.025, 0.004, 8), HYM.dark, housing, 0, -hh / 2 + 0.03, 0.02); // paper brake at the slot
+  }
+  const paper = part(); // 2: a stack of interfolded hand towels, the top towel pulled half out
+  { const pw = 0.215, ph = 0.36, pd = 0.07;
+    const edge = (bump) => canvasTex(512, 1024, (c, W, H) => { // the side of the stack: each towel is a thin V-fold, slightly uneven
+      c.fillStyle = bump ? '#808080' : '#f2efe8'; c.fillRect(0, 0, W, H); let y = 0;
+      while (y < H) { const th = 7 + rnd() * 3; const sh = bump ? 60 : 0;
+        c.fillStyle = bump ? '#a8a8a8' : `rgb(${246 - rnd() * 8},${243 - rnd() * 8},${236 - rnd() * 8})`; c.fillRect(0, y, W, th - 1.5);
+        c.fillStyle = bump ? '#505050' : 'rgba(150,140,120,0.45)'; c.beginPath(); c.moveTo(0, y + th - 1.5); for (let x = 0; x <= W; x += 16) c.lineTo(x, y + th - 1.5 + Math.sin(x * 0.03 + y) * 1.2); c.lineTo(W, y + th); c.lineTo(0, y + th); c.fill();
+        if (!bump && rnd() < 0.3) { c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(rnd() * W, y + 1, 40 + rnd() * 120, 1.5); }
+        y += th; }
+    }, true);
+    const top = (bump) => canvasTex(512, 512, (c, W, H) => { // the top towel: embossed dots, the fold line in the middle
+      c.fillStyle = bump ? '#808080' : '#f6f4ef'; c.fillRect(0, 0, W, H);
+      for (let yy = 6; yy < H; yy += 12) for (let xx = (yy / 12) % 2 ? 6 : 12; xx < W; xx += 12) { c.fillStyle = bump ? '#5a5a5a' : 'rgba(190,182,165,0.35)'; c.beginPath(); c.arc(xx, yy, 2.4, 0, 7); c.fill(); }
+      c.fillStyle = bump ? '#404040' : 'rgba(150,140,120,0.5)'; c.fillRect(0, H / 2 - 2, W, 3);
+    }, true);
+    const sideM = new THREE.MeshStandardMaterial({ map: edge(false), bumpMap: edge(true), bumpScale: 1.5, roughness: 1, envMap: roomEnvS, envMapIntensity: 0.4 });
+    const topM = new THREE.MeshStandardMaterial({ map: top(false), bumpMap: top(true), bumpScale: 1.2, roughness: 1, envMap: roomEnvS, envMapIntensity: 0.4 });
+    [sideM, topM].forEach((m) => { m.map.userData.text = false; m.bumpMap.userData.text = false; });
+    const geo = lumpy(new THREE.BoxGeometry(pw, ph, pd, 10, 24, 6), 0.0025, 40);
+    mesh(geo, [sideM, sideM, topM, topM, sideM, sideM], paper, 0, 0.025, db * 0.5);
+    const sheetM = new THREE.MeshStandardMaterial({ map: top(false), bumpMap: top(true), bumpScale: 1.2, roughness: 1, side: THREE.DoubleSide, envMap: roomEnvS, envMapIntensity: 0.4 });
+    const sg = new THREE.PlaneGeometry(0.2, 0.12, 12, 16); sg.translate(0, -0.06, 0); const sp = sg.attributes.position; // the pulled towel: soft folds, a corner turns
+    for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), t = -y / 0.12; sp.setZ(i, 0.03 * t * t + 0.006 * Math.sin(x * 30 + t * 3) + (x > 0.06 ? (x - 0.06) * t * 0.5 : 0)); }
+    sg.computeVertexNormals(); const st = mesh(sg, sheetM, paper, 0, -ph / 2 + 0.03, db * 0.5 + pd / 2 - 0.005); st.rotation.x = 0.12;
+  }
   const cover = part(); hyginityParts(cover, 'front');
   function hyginityParts(target, which) { const H = hyginity('XL', { body: which === 'body' ? target : new THREE.Group(), front: which === 'front' ? target : new THREE.Group(), paper: new THREE.Group() }); }
   XP.meshes = XP.parts.map((p) => { const out = []; p.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) out.push(o); }); return out; });
@@ -2797,9 +2832,34 @@ function liftBro(i, on, dz = 0.02) { const g = BROS[i]; gsap.to(g.position, { y:
 function resetBros() { BROS.forEach((g) => { gsap.killTweensOf(g.position); g.position.copy(g.userData.base); g.userData.top.material.emissiveIntensity = 0; crispOff(g.userData.crisp); g.userData.crisp = null; g.userData.print.draw(false); }); }
 function sharpBros() { BROS.forEach((g) => { g.userData.print.draw(true); g.userData.crisp = crispOn(g.userData.top, g.userData.print.rec, g.userData.print.w, g.userData.print.h); }); }
 
-ROOM_MESHES.strategy = meshesOf([stratGltf.scene, doorLightS]);
 
+
+// the six sheets on the strategy board: live, sized to fit inside the frame (the baked cards were too wide for it)
+for (const n in NS) if (/^BRD3_(card|pin)_/.test(n)) NS[n].visible = false;
+const BOARD = (() => { const b = boxOf(NS.BRD3_back), gap = 0.045; return { b, gap, cw: (b.max.x - b.min.x - 4 * gap) / 3, ch: (b.max.y - b.min.y - 3 * gap) / 2, zf: b.max.z }; })();
+const SHEET_ST = [1, 2, 3, 4, 5, 6].map(() => ({ state: 'blank' }));
+const SHEET_SH = canvasTex(128, 160, (g, w, h) => { g.filter = 'blur(10px)'; g.fillStyle = 'rgba(40,25,20,0.55)'; g.fillRect(18, 18, w - 36, h - 36); g.filter = 'none'; }, true); SHEET_SH.userData.crisp = null;
+function sheetDraw(k) {
+  return (g, w, h) => {
+    g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1800; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.4)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+    const st = SHEET_ST[k - 1];
+    if (st.state === 'blank') { g.fillStyle = '#ece6dc'; for (let i = 0; i < 4; i++) g.fillRect(56, 190 + i * 62, w - 112, 14); g.fillStyle = PINK; g.font = '700 84px "Restart Hard"'; g.textAlign = 'center'; g.fillText(String(k), w / 2, 140); }
+    if (st.draw) st.draw(g, w, h); // filled in later (knowledge check result)
+  };
+}
+const SHEETS = [1, 2, 3, 4, 5, 6].map((k) => {
+  const { b, gap, cw, ch, zf } = BOARD, col = (k - 1) % 3, row = Math.floor((k - 1) / 3);
+  const grp = new THREE.Group(); grp.position.set(b.min.x + gap + col * (cw + gap) + cw / 2 - C3, b.max.y - gap - row * (ch + gap) - ch / 2, zf + 0.009); stratGltf.scene.add(grp);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(cw + 0.05, ch + 0.05), new THREE.MeshBasicMaterial({ map: SHEET_SH, transparent: true, opacity: 0.55, depthWrite: false })); sh.position.set(0.008, -0.012, -0.006); grp.add(sh);
+  const tex = canvasTex(600, Math.round(600 * ch / cw), sheetDraw(k), true);
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), lmat({ map: tex, roughness: 0.85 })); sheet.rotation.set(0, 0, [0.01, -0.008, 0.012, -0.012, 0.006, -0.01][k - 1]); grp.add(sheet);
+  const pin = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 14), new THREE.MeshPhysicalMaterial({ color: PINK, roughness: 0.25, clearcoat: 1, envMap: roomEnvS })); pin.position.set(0, ch / 2 - 0.035, 0.014); grp.add(pin);
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.016, 8), HYM_BASE.chrome); needle.rotation.x = Math.PI / 2; needle.position.set(0, ch / 2 - 0.035, 0.006); grp.add(needle);
+  return { grp, sheet, tex };
+});
 const tableMeshes = [...stratMeshes(['TAB_']).filter((m) => m.visible), ...broMeshes.flat(), ...stratMeshes(['WRM_stub']), ...meshesOf([WR_TOWEL.g])]; // out of the way for close-ups of the vitrines (the table, the washroom wall stub)
+ROOM_MESHES.strategy = meshesOf([stratGltf.scene, doorLightS]);
 // ---------- views ----------
 const sideView = (t, dir, h, shift = 0) => { // shift > 0 moves the object left on screen, to leave room for a card on the right
   const d = dir.clone().normalize(), right = new V3().crossVectors(UP, d).normalize();
@@ -2924,7 +2984,7 @@ async function vitEnter(fly, review = false) {
     }
     locked = true; feedback(null); VT.placed[i] = true; const tile = tiles.find((c) => +c.dataset.i === i); tile.classList.add('used');
     const [tx, ty] = toStage(bw(VIT_X[i], VY3 - 0.02, FLOOR_Z + 0.3)); // the icon slips into the vitrine, the camera follows it
-    const fx = from || (() => { const r = tile.getBoundingClientRect(), s = stage.getBoundingClientRect(); return [(r.left + r.width / 2 - s.left) / SCALE, (r.top + r.height / 2 - s.top) / SCALE]; })();
+    const fx = from || (() => { const r = tile.getBoundingClientRect(), s = stage.getBoundingClientRect(), f = domScale(); return [(r.left + r.width / 2 - s.left) / f, (r.top + r.height / 2 - s.top) / f]; })();
     const ic = el('div', 'm3fly'); ic.innerHTML = RAW_ICONS[i]; Object.assign(ic.style, { left: fx[0] + 'px', top: fx[1] + 'px' }); closeUI.append(ic);
     gsap.to(ic, { left: tx, top: ty, scale: 0.4, opacity: 0, duration: 0.6, ease: 'power2.in', onComplete: () => ic.remove() });
     zones[zi].classList.add('ok'); zones[zi].querySelector('.m3tag').textContent = T[LINES3[i].tag];
@@ -2950,7 +3010,7 @@ async function vitEnter(fly, review = false) {
     const i = +b.dataset.i;
     b.onpointerdown = (e) => {
       if (locked || b.classList.contains('used')) return; e.preventDefault();
-      const sx = (x) => (x - stage.getBoundingClientRect().left) / SCALE, sy = (y) => (y - stage.getBoundingClientRect().top) / SCALE;
+      const sx = (x) => ptStage(x, 0)[0], sy = (y) => ptStage(0, y)[1];
       const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null, last = null;
       const move = (ev) => {
         if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { ghost = b.cloneNode(true); ghost.classList.add('m3ghost'); ghost.classList.remove('sel'); closeUI.append(ghost); b.style.opacity = '0.35'; }
