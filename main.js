@@ -544,7 +544,7 @@ function playAnim(ch, name, fade = 0.25) {
   ch.cur = name;
 }
 const CH = { woman: setupCharacter(womanGltf, 'woman'), man: setupCharacter(manGltf, 'man') };
-function placeChar(ch, x, z, yaw) { ch.root.position.set(x, 0, z); ch.yaw = yaw; ch.root.rotation.y = yaw; }
+function placeChar(ch, x, z, yaw) { ch.root.position.set(x, (R && R.y) || 0, z); ch.yaw = yaw; ch.root.rotation.y = yaw; }
 placeChar(CH.woman, 3.15, -1.45, 0.55); placeChar(CH.man, 4.35, -1.45, 0.75);
 let player = null;
 
@@ -609,10 +609,10 @@ function findPath(from, to) {
 const DIR0 = new V3(1, 1.05, 1.25).normalize();
 const UP = new V3(0, 1, 0);
 // room view: fit the whole room (walls, floor slab, door) into the stage with a margin, so no corner is cut
-function fitRoomView(x0 = 0, margin = 0.88) {
+function fitRoomView(x0 = 0, margin = 0.88, y0 = 0) {
   const fwd = DIR0.clone().negate(), right = new V3().crossVectors(fwd, UP).normalize(), up = new V3().crossVectors(right, fwd).normalize();
-  const pts = []; for (const x of [x0 - 0.18, x0 + 8.0]) for (const y of [-0.12, 3.0]) for (const z of [0.0, -6.18]) pts.push(new V3(x, y, z));
-  const c = new V3(x0 + 4, 1.4, -3); let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity;
+  const pts = []; for (const x of [x0 - 0.18, x0 + 8.0]) for (const y of [-0.12, 3.0]) for (const z of [0.0, -6.18]) pts.push(new V3(x, y + y0, z));
+  const c = new V3(x0 + 4, 1.4 + y0, -3); let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity;
   for (const p of pts) { const d = p.clone().sub(c); const r = d.dot(right), u = d.dot(up); r0 = Math.min(r0, r); r1 = Math.max(r1, r); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
   const target = c.clone().addScaledVector(right, (r0 + r1) / 2).addScaledVector(up, (u0 + u1) / 2);
   const halfH = Math.max((u1 - u0) / 2, (r1 - r0) / 2 / (1920 / 1080)) / margin;
@@ -806,7 +806,7 @@ const HALO_VS = `uniform float uGrow; varying vec3 vN; varying vec3 vV;
 const HALO_FS = `uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
   void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.4); gl_FragColor = vec4(uColor, uAlpha * (0.25 + 0.75 * f)); }`;
 const HALO_LAYERS = [[0.007, 1.0], [0.018, 0.85], [0.034, 0.55], [0.055, 0.3], [0.08, 0.14]]; // feedback Dec 2026: stronger and wider glow
-const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0, pillars: 1.6, case: 1.4, hyginity: 1.0, terminal: 2.2, washroom: 1.4, vitrines: 1.2, dispwall: 1.4, table: 1.2, sboard: 1.4 }; // small objects get a wider halo so it reads from the room view
+const HALO_SIZE = { book: 3.6, wall: 1.7, typewriter: 2.4, screen: 1.5, board: 1.7, postcards: 3.0, pillars: 1.6, case: 1.4, hyginity: 1.0, terminal: 2.2, washroom: 1.4, vitrines: 1.2, dispwall: 1.4, table: 1.2, sboard: 1.4, services: 1.3, maptable: 1.1, counter: 1.2, lounge: 1.5 }; // small objects get a wider halo so it reads from the room view
 const haloMats = {};
 for (const k in HALO_SIZE) haloMats[k] = HALO_LAYERS.map(([grow]) => new THREE.ShaderMaterial({ uniforms: { uGrow: { value: grow * HALO_SIZE[k] }, uAlpha: { value: 0 }, uColor: { value: new THREE.Color(PINK) } },
   vertexShader: HALO_VS, fragmentShader: HALO_FS, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
@@ -1633,10 +1633,10 @@ const ROOMS = {
     allDone: () => moduleEnd(), exit: () => toNextRoom() },
 };
 const doorTargets = () => (R.doorOpen ? [...R.doors, R.doorLight] : R.doors);
-function placeLights(x) { key.position.set(x - 3.5, 9, -1.5); key.target.position.set(x + 4, 0, -3); key.target.updateMatrixWorld(); catcher.position.x = x + 4; }
+function placeLights(x, y = 0) { key.position.set(x - 3.5, 9 + y, -1.5); key.target.position.set(x + 4, y, -3); key.target.updateMatrixWorld(); catcher.position.x = x + 4; catcher.position.y = 0.004 + y; floorPlane.constant = -y; } // y: floor height (rooms upstairs)
 function setLayers(on) { for (const k in LAYERS) for (const o of LAYERS[k]) o.visible = !!on[k]; HOUSE.visible = !!on.house; }
 function enterRoom(k) {
-  R = ROOMS[k]; ORDER = R.order; done = R.done; doorMeshes = R.doors; buildNav(R); placeLights(R.x);
+  R = ROOMS[k]; ORDER = R.order; done = R.done; doorMeshes = R.doors; buildNav(R); placeLights(R.x, R.y || 0);
   for (const h in halos) { halos[h].on = false; for (const s of halos[h].shells) s.visible = false; }
   updateProgress();
 }
@@ -1662,9 +1662,10 @@ const HM = {
 function hbox(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); HOUSE.add(m); return m; }
 hbox(0.22, 3.0, 6.2, HM.wall, 8.4 - 0.29, 1.5, -3.05); // between archive and customer world
 hbox(0.22, 3.0, 6.2, HM.wall, 16.8 - 0.29, 1.5, -3.05); // between customer world and hall of strategy
-for (let i = 4; i <= 6; i++) { // the rooms still to come: empty shells
+for (let i = 4; i <= 6; i++) { // the rooms still to come: empty shells (room 4 brings its own walls)
   const [x, y] = SLOTS[i];
   hbox(8.4, 0.35, 6.2, HM.slab, x + 4, y - 0.175, -3.05);
+  if (i === 4) continue;
   hbox(8.4, 3.0, 0.2, HM.inner, x + 4, y + 1.5, -6.1);
   hbox(0.4, 3.0, 6.2, HM.wall, x - 0.2, y + 1.5, -3.05);
 }
@@ -2131,6 +2132,10 @@ async function caseEnter(fly, review = false) {
 // the paper towel is a real 3D sheet: it hangs out of the dispenser slot, is pulled down out of the housing and bends a little towards the viewer
 const TWL = { W: 0.29, L: 0.5, x: 0.13, y: 1.08, z: 1.395, CW: 600 }; // Blender: slot centre and sheet size
 TWL.CH = Math.round(TWL.CW * TWL.L / TWL.W);
+// where the sheet hangs: (distance out of the wall, sideways offset, height) -> world; another room swaps these in (useTowelSlot)
+const TWL2 = { x: TWL.x, y: TWL.y, z: TWL.z, toW: (out, lat, h) => new V3(CX + out, h, -(TWL.y + lat)), env: () => roomEnvC };
+Object.assign(TWL, TWL2);
+const useTowelSlot = (slot) => Object.assign(TWL, slot);
 const TWS = { items: [], off: null, hand: null };
 function paperCanvas() { // embossed paper towel: fine grain, quilted emboss, the folds it had inside the dispenser
   const c = document.createElement('canvas'); c.width = TWL.CW; c.height = TWL.CH; const g = c.getContext('2d');
@@ -2152,7 +2157,7 @@ function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and ret
   t.sharp = () => { t.rec.hide = true; t.redraw(); t.crisp = crispOn(t.mesh, t.rec, c.width, c.height); }; // fully out of the slot: the text becomes HTML
   t.redraw();
   const nx = 10, ny = 50, geo = new THREE.PlaneGeometry(TWL.W, TWL.L, nx, ny), uv = geo.attributes.uv;
-  t.mat = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5, roughness: 0.95, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, envMap: roomEnvC, envMapIntensity: 0.55 });
+  t.mat = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5, roughness: 0.95, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, envMap: TWL.env(), envMapIntensity: 0.55 });
   t.mesh = new THREE.Mesh(geo, t.mat); t.mesh.frustumCulled = false; scene.add(t.mesh);
   t.set = (pull) => { // pull = how much of the sheet (m) is out of the slot
     t.pull = pull; const p = geo.attributes.position;
@@ -2162,7 +2167,7 @@ function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and ret
       let x, zz = z;
       if (z > TWL.z) { x = TWL.x - 0.03; zz = TWL.z + 0.004; } // still inside the housing
       else { const d = TWL.z - z; x = TWL.x + 0.045 * d + 0.06 * d * d + 0.004 * Math.sin(w * 30 + d * 9); }
-      p.setXYZ(i, CX + x, zz, -(TWL.y + w * (1 - 0.03 * Math.min(1, (TWL.z - Math.min(z, TWL.z)) * 3))));
+      const q = TWL.toW(x, w * (1 - 0.03 * Math.min(1, (TWL.z - Math.min(z, TWL.z)) * 3)), zz); p.setXYZ(i, q.x, q.y, q.z);
     }
     p.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
   };
@@ -2176,7 +2181,7 @@ async function pullTowel(t, onPulled, ready = null) { // drag the sheet down (or
   const tab = 0.07, full = TWL.L;
   gsap.to({ v: 0 }, { v: tab, duration: 0.7, ease: 'power2.out', onUpdate() { t.set(this.targets()[0].v); } });
   if (ready) { await ready; if (!TWS.items.includes(t)) return; }
-  const [hx, hy] = toStage(bv(TWL.x + 0.02, TWL.y + TWL.W / 2 + 0.02, TWL.z - tab + 0.02));
+  const [hx, hy] = toStage(TWL.toW(TWL.x + 0.02, TWL.W / 2 + 0.02, TWL.z - tab + 0.02));
   const hand = el('div', 'm2hand'); hand.innerHTML = HAND_SVG; Object.assign(hand.style, { left: hx + 'px', top: hy - 30 + 'px' }); closeUI.append(hand); TWS.hand = hand;
   const cvs = renderer.domElement; let drag = null;
   const down = (e) => { if (t.pulled) return; setNdc(e); if (!towelHit(t)) return; e.preventDefault(); drag = { y0: e.clientY, p0: t.pull, moved: false }; hand.style.opacity = 0; };
@@ -2219,7 +2224,7 @@ function drawFacts(g, w, h, st) { // second towel: what sets Satino apart
   return [];
 }
 async function hygEnter(fly, review = false) {
-  await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
+  await fly; mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side'; useTowelSlot(TWL2);
   if (NC.HYG_towel) NC.HYG_towel.visible = false; // the real sheet takes its place
   hint(T.M2_HYG_TITLE, T.M2_HYG_PULL);
   const back = () => { stopNarration(); note(null); closeClick = null; closeHover = null; removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; done.add('hyginity'); leaveObject('hyginity'); };
@@ -3233,6 +3238,479 @@ async function moduleEnd3() {
   } }]);
 }
 
+// ======================================================================
+// Module 4 · Satino Showroom (concept Module 4: services and the cycle): the fifth baked room, house slot 4 (upstairs, above room 3)
+// ======================================================================
+const C4 = SLOTS[4][0], Y4 = SLOTS[4][1];
+const b4 = (x, y, z) => new V3(C4 + x, Y4 + z, -y); // Blender -> three.js for this room
+const [showGltf, showLm] = await Promise.all([loadModel('models/showroom.glb'), texLoader.loadAsync('models/showroom_lm.png')]);
+showLm.flipY = false; showLm.colorSpace = THREE.SRGBColorSpace; showLm.channel = 1;
+const ENV_BOX_4 = { min: new V3(C4, Y4, -6), max: new V3(C4 + 8, Y4 + 3, 0), pos: new V3(C4 + 4, Y4 + 1.3, -3) };
+const N4 = {};
+SURF.M_map_top = { r: 0.3, env: 0.5 };
+const SRV_NAMES = [1, 2, 3, 4, 5, 6].map((k) => T['M4_SRV_N' + k]);
+const srvLabelTex = (k) => canvasTex(500, 160, (g, w, h) => { g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.font = '700 46px "Restart Hard"'; g.fillText('0' + k, 28, 98); g.fillStyle = '#2b2b2b'; g.font = '600 34px "Restart Hard"'; wrapText(g, SRV_NAMES[k - 1], 108, 70, w - 130, 40); }, true);
+const ch4Tex = canvasTex(1420, 780, (g, w, h) => {
+  g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h);
+  g.fillStyle = PINK; g.font = '700 54px "Restart Hard"'; g.fillText(T.M4_CH_T.toUpperCase(), 90, 190);
+  g.fillStyle = '#1d1d1b'; g.font = '700 118px "Restart Hard"'; g.fillText(T.M4_CH_H, 90, 340);
+  g.fillStyle = '#4a4a48'; g.font = '400 48px "Restart Hard"'; wrapText(g, T.M4_CH_S, 90, 450, w - 180, 64);
+  g.fillStyle = PINK; g.fillRect(90, 640, 160, 10);
+}, true);
+const bakedMats4 = [];
+showGltf.scene.position.set(C4, Y4, 0);
+showGltf.scene.traverse((o) => {
+  N4[o.name] = o; if (!o.isMesh) return;
+  const m = o.material, n = o.name;
+  if (n === 'LNG_screen_print') { o.material = new THREE.MeshBasicMaterial({ color: '#0d0e10' }); return; }
+  if (!o.geometry.attributes.uv1) return;
+  let map = null, white = false;
+  const sl = n.match(/^SRV_label_(\d)_print$/);
+  if (sl) { map = srvLabelTex(+sl[1]); white = true; }
+  else if (n === 'CH4_print') { map = ch4Tex; white = true; }
+  if (map) { map.flipY = false; map.needsUpdate = true; }
+  o.material = bakedMat(m, showLm, map, white, ENV_BOX_4); bakedMats4.push(o.material);
+});
+scene.add(showGltf.scene);
+showGltf.scene.updateMatrixWorld(true);
+const doorLight4 = doorLight.clone(); doorLight4.position.x += C4; doorLight4.position.y += Y4; scene.add(doorLight4);
+const roomEnv4 = captureRoom(showGltf.scene, [], ENV_BOX_4, [0.33, 0.31, 0.29], [0.29, 0.28, 0.26]);
+for (const mt of bakedMats4) { mt.envMap = roomEnv4; mt.envMapIntensity = mt.userData.env; mt.needsUpdate = true; }
+const showMeshes = (prefixes) => objMeshesIn(showGltf.scene, prefixes);
+const LIVE4 = new THREE.Group(); LIVE4.name = 'LIVE4'; showGltf.scene.add(LIVE4);
+const lmat4 = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, envMap: roomEnv4, envMapIntensity: 0.85, ...o });
+const NAV_SHOWROOM = { rects: [[0, 1.98, 0.4, 3.1], [2.55, 4.85, 1.8, 4.1], [5.8, 7.4, 3.5, 4.4], [0.4, 5.85, 4.95, 6]], circles: [] };
+
+// ---------- Station 1: six podiums rise out of the floor, one after another; each carries an object for one service ----------
+const SRV_X = [0.78, 1.73, 2.68, 3.63, 4.58, 5.53], SRV_Y = 5.32, POD_H = 0.92;
+const PODS = SRV_X.map((x, i) => {
+  const g = new THREE.Group(); g.position.copy(lp(x, SRV_Y, -POD_H - 0.02)); LIVE4.add(g);
+  const col = new THREE.Mesh(roundBox(0.56, POD_H, 0.56, 0.02, 10), lmat4({ color: '#f6f4f0', roughness: 0.45 })); col.position.y = POD_H / 2; g.add(col);
+  const rim = new THREE.Mesh(roundBox(0.58, 0.035, 0.58, 0.012, 6), lmat4({ color: PINK, roughness: 0.4 })); rim.position.y = POD_H - 0.02; g.add(rim);
+  const top = new THREE.Mesh(roundBox(0.54, 0.02, 0.54, 0.008, 6), lmat4({ color: '#ffffff', roughness: 0.3 })); top.position.y = POD_H + 0.002; g.add(top);
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(128, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = PINK; c.font = '700 84px "Restart Hard"'; c.textAlign = 'center'; c.fillText(String(i + 1), w / 2, 98); }, true) }));
+  num.position.set(0, POD_H - 0.25, 0.2805); g.add(num);
+  const item = new THREE.Group(); item.position.y = POD_H + 0.015; g.add(item);
+  g.visible = false;
+  return { g, item, up: false };
+});
+const podMeshes = PODS.map((P) => { const out = []; P.g.traverse((o) => { if (o.isMesh) out.push(o); }); return out; });
+// the six objects (modelled live; mostly glossy or they move)
+(() => {
+  const white = lmat4({ color: '#f4f2ee', roughness: 0.35 }), metal = lmat4({ color: '#c9ccd1', metalness: 1, roughness: 0.22, envMapIntensity: 1.2 }), dark = lmat4({ color: '#22252a', roughness: 0.35 });
+  const add = (P, geo, mt, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mt); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); P.item.add(m); return m; };
+  // 1 holistic concepts: an open presentation folder with printed pages (dispenser, paper, service)
+  const pageTex = canvasTex(512, 360, (g, w, h) => {
+    g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, w, 54); g.fillStyle = '#fff'; g.font = '700 30px "Restart Hard"'; g.fillText('Satino concept', 22, 37);
+    const icons = [['Dispenser', '#1d1d1b'], ['Paper', '#d8c3a0'], ['Service', PINK]];
+    icons.forEach(([t, c], k) => { const x = 40 + k * 158; g.fillStyle = c; g.beginPath(); g.roundRect(x, 92, 120, 150, 14); g.fill(); g.fillStyle = '#2b2b2b'; g.font = '600 26px "Restart Hard"'; g.fillText(t, x + 6, 290); });
+    g.fillStyle = '#e2dcd2'; g.fillRect(40, 314, 420, 10);
+  }, true);
+  const P1 = PODS[0];
+  const cover = lmat4({ color: '#1d1d1b', roughness: 0.4 });
+  add(P1, new THREE.BoxGeometry(0.2, 0.008, 0.28), cover, -0.1, 0.004, 0, 0, 0, 0.06);
+  add(P1, new THREE.BoxGeometry(0.2, 0.008, 0.28), cover, 0.1, 0.004, 0, 0, 0, -0.06);
+  add(P1, new THREE.PlaneGeometry(0.185, 0.26), lmat4({ map: pageTex, roughness: 0.8 }), -0.098, 0.0105, 0, -Math.PI / 2, 0, 0.06);
+  add(P1, new THREE.PlaneGeometry(0.185, 0.26), lmat4({ map: pageTex, roughness: 0.8 }), 0.098, 0.0105, 0, -Math.PI / 2, 0, -0.06);
+  P1.item.rotation.set(0, 0.25, 0); P1.item.scale.setScalar(1.4);
+  // 2 hygiene consulting: a laboratory microscope
+  const P2 = PODS[1];
+  add(P2, roundBox(0.2, 0.03, 0.24, 0.01, 6), white, 0, 0.015, 0);
+  const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(0, 0.03, -0.08), new V3(0, 0.26, -0.12), new V3(0, 0.32, 0.0)), 24, 0.022, 14), white); P2.item.add(arm);
+  add(P2, roundBox(0.12, 0.012, 0.12, 0.004, 4), dark, 0, 0.12, 0.02);
+  add(P2, new THREE.CylinderGeometry(0.012, 0.012, 0.11, 18), metal, 0, 0.29, 0.02, 0.35, 0, 0);
+  add(P2, new THREE.CylinderGeometry(0.035, 0.035, 0.05, 24), dark, 0, 0.33, 0.0);
+  [0, 1, 2].forEach((k) => add(P2, new THREE.CylinderGeometry(0.009, 0.007, 0.06, 12), metal, Math.cos(k * 2.1) * 0.022, 0.28, 0.01 + Math.sin(k * 2.1) * 0.022));
+  add(P2, new THREE.CylinderGeometry(0.016, 0.018, 0.12, 18), dark, 0, 0.4, -0.04, -0.6, 0, 0);
+  add(P2, new THREE.CylinderGeometry(0.02, 0.02, 0.025, 18), metal, 0, 0.45, -0.075, -0.6, 0, 0);
+  add(P2, new THREE.CylinderGeometry(0.03, 0.03, 0.02, 24), metal, 0.05, 0.12, -0.09, 0, 0, Math.PI / 2);
+  // 3 industry knowledge: a chef's hat and a wooden spoon
+  const P3 = PODS[2], cloth = lmat4({ color: '#ffffff', roughness: 0.9 });
+  add(P3, new THREE.CylinderGeometry(0.1, 0.1, 0.09, 40, 1, true), cloth, 0, 0.045, 0).material.side = THREE.DoubleSide;
+  const puff = new THREE.Mesh(lumpy(new THREE.SphereGeometry(0.13, 40, 24), 0.03, 14), cloth); puff.scale.set(1, 0.75, 1); puff.position.y = 0.16; P3.item.add(puff);
+  const wood = lmat4({ map: TX.oak_albedo || null, color: '#c89d6a', roughness: 0.6 });
+  const bowl = add(P3, new THREE.SphereGeometry(0.035, 20, 14), wood, 0.17, 0.012, 0.06); bowl.scale.set(1, 0.35, 1.35);
+  add(P3, new THREE.CylinderGeometry(0.008, 0.01, 0.24, 12), wood, 0.17, 0.012, -0.08, Math.PI / 2, 0, 0);
+  // 4 installation service: an open toolbox with a screwdriver and a wrench
+  const P4 = PODS[3], box = lmat4({ color: '#3a3d43', roughness: 0.45 }), red = lmat4({ color: PINK, roughness: 0.4 });
+  add(P4, roundBox(0.32, 0.12, 0.17, 0.01, 6), box, 0, 0.06, 0);
+  add(P4, roundBox(0.32, 0.01, 0.17, 0.004, 4), box, 0, 0.2, -0.13, -1.25, 0, 0);
+  add(P4, roundBox(0.3, 0.02, 0.15, 0.004, 4), dark, 0, 0.11, 0);
+  add(P4, new THREE.CylinderGeometry(0.014, 0.014, 0.09, 16), red, -0.06, 0.135, 0.02, 0, 0, Math.PI / 2 - 0.15);
+  add(P4, new THREE.CylinderGeometry(0.004, 0.004, 0.1, 10), metal, 0.03, 0.128, 0.035, 0, 0, Math.PI / 2 - 0.15);
+  add(P4, roundBox(0.16, 0.012, 0.025, 0.004, 4), metal, 0.03, 0.13, -0.035, 0, 0.3, 0);
+  add(P4, roundBox(0.06, 0.03, 0.03, 0.006, 4), metal, 0.115, 0.14, -0.06, 0, 0.3, 0);
+  // 5 spare parts shop: a HYGINITY dispenser taken apart, with its key
+  const P5 = PODS[4], parts = { body: new THREE.Group(), front: new THREE.Group(), paper: new THREE.Group() };
+  const H5 = hyginity('S', parts); P5.item.add(parts.body, parts.front);
+  [parts.body, parts.front].forEach((p) => { p.scale.setScalar(0.62); p.rotation.x = -Math.PI / 2 + 0.25; });
+  parts.body.position.set(-0.09, 0.08, -0.02); parts.front.position.set(0.1, 0.06, 0.05); parts.front.rotation.z = -0.25;
+  parts.body.traverse((o) => { if (o.material?.envMap) o.material.envMap = roomEnv4; }); parts.front.traverse((o) => { if (o.material?.envMap) o.material.envMap = roomEnv4; });
+  add(P5, roundBox(0.07, 0.008, 0.025, 0.004, 4), metal, 0.12, 0.006, -0.16, 0, 0.5, 0);
+  add(P5, new THREE.TorusGeometry(0.018, 0.005, 8, 20), metal, 0.155, 0.006, -0.19, Math.PI / 2, 0, 0);
+  // 6 Satino Services: the black collection bin for used paper towels, with the Satino logo
+  const P6 = PODS[5], binM = lmat4({ color: '#0b0b0c', roughness: 0.3, envMapIntensity: 0.9 });
+  add(P6, roundBox(0.22, 0.38, 0.17, 0.03, 10), binM, 0, 0.19, 0);
+  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.125, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), binM); lid.scale.set(1, 0.42, 0.78); lid.position.y = 0.38; P6.item.add(lid);
+  add(P6, roundBox(0.12, 0.012, 0.01, 0.004, 4), dark, 0, 0.375, 0.095);
+  const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1 * 0.32), new THREE.MeshStandardMaterial({ map: HY_LOGO, transparent: true, roughness: 0.4, envMap: roomEnv4 })); lg.position.set(0, 0.31, 0.0865); P6.item.add(lg);
+})();
+const podView = (i) => sideView(b4(SRV_X[i], SRV_Y, POD_H + 0.1), new V3(0.12, 0.38, 1), 0.85, 0.24);
+const srvView = () => ({ target: b4(3.15, 5.0, 0.8), dir: new V3(0, 0.62, 1).normalize(), up: UP, dist: 24, fov: fovFor(3.45) });
+const SV = { opened: new Set() };
+function raisePod(i, dur = 1.4) {
+  const P = PODS[i]; P.g.visible = true; P.up = true;
+  return new Promise((res) => gsap.to(P.g.position, { y: 0, duration: dur, ease: 'power2.out', onComplete: res }));
+}
+function lowerPods() { PODS.forEach((P) => { gsap.killTweensOf(P.g.position); P.g.position.y = -POD_H - 0.02; P.g.visible = false; P.up = false; P.item.rotation.y = 0; }); }
+async function srvEnter(fly, review = false) {
+  await fly; if (station !== 'services') return;
+  mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
+  const back = () => { stopNarration(); feedback(null); done.add('services'); leaveObject('services'); };
+  const left = () => T.M4_SRV_OPEN.replace('{n}', String(SV.opened.size));
+  hint(T.M4_SRV_Q, T.M4_SRV_HINT);
+  const badge = el('div', 'm4num'); closeUI.append(badge);
+  const placeBadge = (i) => { const [x, y] = toStage(b4(SRV_X[i], SRV_Y - 0.28, POD_H + 0.35)); Object.assign(badge.style, { left: x + 'px', top: y + 'px', display: 'flex' }); badge.textContent = String(i + 1); };
+  let next = SV.opened.size, busy = true;
+  for (let i = 0; i < next; i++) if (!PODS[i].up) { PODS[i].g.visible = true; PODS[i].g.position.y = 0; PODS[i].up = true; }
+  const intro = review ? null : narrate('M4_SRV_01');
+  if (next < 6) { await raisePod(next); if (station !== 'services') return; }
+  if (intro) await intro; if (station !== 'services') return;
+  busy = false; if (next < 6) placeBadge(next);
+  const hit = () => { for (let i = 0; i < 6; i++) if (PODS[i].up && ray.intersectObjects(podMeshes[i], false).length) return i; return -1; };
+  closeHover = () => { const i = busy ? -1 : hit(); return i >= 0 && (i === next || SV.opened.has(i)); };
+  closeClick = async () => {
+    const i = hit(); if (busy || i < 0 || (i !== next && !SV.opened.has(i))) return;
+    busy = true; badge.style.display = 'none'; feedback(null);
+    await flyTo(podView(i), 1.1); if (station !== 'services') return;
+    const spin = gsap.to(PODS[i].item.rotation, { y: '+=' + Math.PI * 2, duration: 14, ease: 'none', repeat: -1 });
+    const card = el('div', 'm4card'); card.append(el('small', null, `0${i + 1} · ${T.M4_SRV_SVC}`), el('h3', null, SRV_NAMES[i]), el('p', null, T['M4_SRV_T' + (i + 1)])); closeUI.append(card);
+    gsap.fromTo(card, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power2.out' });
+    SV.opened.add(i); hint(T.M4_SRV_Q, left());
+    actions([{ label: i < 5 && i === next ? T.M4_SRV_NEXT : T.M4_SRV_BACK, onClick: async () => {
+      actions([]); spin.kill(); gsap.to(PODS[i].item.rotation, { y: 0, duration: 0.6 }); card.remove();
+      await flyTo(srvView(), 1.1); if (station !== 'services') return;
+      if (i === next) next++;
+      if (next < 6 && !PODS[next].up) { await raisePod(next); if (station !== 'services') return; }
+      if (next < 6) { placeBadge(next); busy = false; return; }
+      if (!review && !SV.finished) { SV.finished = true; await narrate('M4_SRV_02'); if (station !== 'services') return; }
+      busy = false; actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+    } }]);
+  };
+  if (next >= 6) actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+  else if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]);
+}
+
+// ---------- Station 2: the cycle on a projected map – five miniatures go into their places along the road ----------
+const MAP_C = { x: 3.7, y: 2.95, z: 0.772, r: 0.84 };
+const LOOP_SLOTS = [[-0.38, 0.62], [0.32, 0.4], [-0.25, 0.02], [0.36, -0.3], [-0.12, -0.66]]; // map units (x right, y north) from the centre, north = back of the room
+const MAP_CV = 1024;
+const mapUV = ([x, y]) => [MAP_CV / 2 + x * MAP_CV / 2, MAP_CV / 2 - y * MAP_CV / 2];
+const LP = { placed: [false, false, false, false, false], glow: 0, t: 0, sel: -1 };
+function drawMap(g, w, h) {
+  const rnd = (() => { let s = 11; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  g.clearRect(0, 0, w, h);
+  const cyan = 'rgba(120,230,255,', R0 = w / 2;
+  g.save(); g.beginPath(); g.arc(R0, R0, R0 - 6, 0, 7); g.clip();
+  g.fillStyle = 'rgba(10,40,60,0.55)'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = cyan + '0.10)'; g.lineWidth = 1; for (let k = 0; k <= w; k += 32) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); }
+  // mountains (contour lines) in the north-east and the south-west
+  for (const [mx, my, s] of [[760, 230, 1], [230, 780, 0.8], [820, 700, 0.6]]) for (let k = 1; k <= 6; k++) { g.strokeStyle = cyan + (0.18 + 0.05 * k) + ')'; g.lineWidth = 2; g.beginPath(); for (let a = 0; a <= 64; a++) { const t = a / 64 * Math.PI * 2, rr = s * (120 - k * 17) * (1 + 0.18 * Math.sin(t * 3 + k)); a ? g.lineTo(mx + rr * Math.cos(t), my + rr * 0.8 * Math.sin(t)) : g.moveTo(mx + rr * Math.cos(t), my + rr * 0.8 * Math.sin(t)); } g.closePath(); g.stroke(); }
+  // a river from the north-west to the south-east
+  g.strokeStyle = 'rgba(90,170,255,0.75)'; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); g.moveTo(60, 300); g.bezierCurveTo(330, 360, 420, 560, 620, 560); g.bezierCurveTo(760, 560, 900, 470, 1000, 520); g.stroke();
+  g.strokeStyle = 'rgba(190,235,255,0.6)'; g.lineWidth = 3; g.stroke();
+  // trees
+  for (let k = 0; k < 90; k++) { const x = 60 + rnd() * 900, y = 60 + rnd() * 900; if (Math.hypot(x - 512, y - 512) > 470) continue; g.fillStyle = 'rgba(130,240,170,0.6)'; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 7, y + 6); g.lineTo(x - 7, y + 6); g.closePath(); g.fill(); }
+  // the road: winding from north to south through the five places
+  const pts = LOOP_SLOTS.map(mapUV), road = [[pts[0][0] - 60, 40], ...pts, [pts[4][0] + 40, 990]];
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [lw, col] of [[34, 'rgba(255,255,255,0.18)'], [22, 'rgba(255,255,255,0.55)'], [3, 'rgba(255,210,0,0.8)']]) { g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(lw === 3 ? [16, 14] : []); g.beginPath(); g.moveTo(...road[0]); for (let k = 1; k < road.length; k++) { const [x0, y0] = road[k - 1], [x1, y1] = road[k]; g.quadraticCurveTo(x0, (y0 + y1) / 2, (x0 + x1) / 2, (y0 + y1) / 2); g.quadraticCurveTo(x1, (y0 + y1) / 2, x1, y1); } g.stroke(); }
+  g.setLineDash([]);
+  // the five recesses along the road
+  pts.forEach(([x, y], k) => {
+    const on = LP.placed[k]; g.fillStyle = on ? 'rgba(225,0,125,0.45)' : 'rgba(5,20,35,0.85)'; g.strokeStyle = on ? '#ff7cc4' : cyan + '0.95)'; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(x - 62, y - 62, 124, 124, 20); g.fill(); g.stroke();
+    g.fillStyle = on ? '#ffffff' : cyan + '1)'; g.font = '700 40px "Restart Hard"'; g.textAlign = 'center'; g.fillText(String(k + 1), x - 38, y - 26); g.textAlign = 'left';
+  });
+  g.restore();
+  g.strokeStyle = cyan + '0.9)'; g.lineWidth = 8; g.beginPath(); g.arc(R0, R0, R0 - 8, 0, 7); g.stroke();
+}
+const mapTex = canvasTex(MAP_CV, MAP_CV, drawMap, true); mapTex.userData.crisp = null;
+function mapTexDraw() { const c = mapTex.image, g = c.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); drawMap(g, c.width, c.height); g.restore(); mapTex.needsUpdate = true; }
+const mapMesh = new THREE.Mesh(new THREE.CircleGeometry(MAP_C.r, 96), new THREE.MeshBasicMaterial({ map: mapTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.95 }));
+mapMesh.rotation.x = -Math.PI / 2; mapMesh.position.copy(lp(MAP_C.x, MAP_C.y, MAP_C.z)); mapMesh.renderOrder = 3; LIVE4.add(mapMesh);
+const slotPos = (k) => lp(MAP_C.x + LOOP_SLOTS[k][0] * MAP_C.r, MAP_C.y + LOOP_SLOTS[k][1] * MAP_C.r, MAP_C.z + 0.003);
+// the five miniatures (scale about 1:80), waiting on the rim of the table
+const MINIS = (() => {
+  const m = (c, r = 0.6, o = {}) => lmat4({ color: c, roughness: r, ...o });
+  const mk = () => new THREE.Group();
+  const bx = (g, sx, sy, sz, x, y, z, mt, r = 0) => { const b = new THREE.Mesh(r ? roundBox(sx, sy, sz, r, 4) : new THREE.BoxGeometry(sx, sy, sz), mt); b.position.set(x, y, z); g.add(b); return b; };
+  const list = [];
+  { // 1 washroom: tiled wall, basin, a little HYGINITY dispenser and a sheet
+    const g = mk(); bx(g, 0.1, 0.005, 0.1, 0, 0.0025, 0, m('#dfe5e8', 0.4)); bx(g, 0.1, 0.075, 0.008, 0, 0.04, -0.046, m('#f4f6f7', 0.3));
+    bx(g, 0.045, 0.012, 0.03, -0.02, 0.035, -0.028, m('#ffffff', 0.2), 0.004); bx(g, 0.022, 0.028, 0.01, 0.03, 0.05, -0.04, m('#111', 0.25), 0.003); bx(g, 0.012, 0.012, 0.001, 0.03, 0.03, -0.035, m('#f5f2ea', 0.9));
+    list.push(g);
+  }
+  { // 2 separate disposal: the black Satino bin next to a recycling station
+    const g = mk(); bx(g, 0.1, 0.005, 0.1, 0, 0.0025, 0, m('#cfd3cf', 0.8));
+    bx(g, 0.026, 0.05, 0.022, -0.028, 0.03, 0, m('#0b0b0c', 0.3), 0.005);
+    [['#2f6fb5', 0.0], ['#e0b100', 0.03], ['#3c8c4a', 0.06]].forEach(([c, dx]) => bx(g, 0.026, 0.04, 0.03, 0.002 + dx - 0.02, 0.025, 0.02, m(c, 0.5), 0.004));
+    list.push(g);
+  }
+  { // 3 collection in a backyard: the light blue skip full of paper and board
+    const g = mk(); bx(g, 0.1, 0.005, 0.1, 0, 0.0025, 0, m('#a9a59c', 0.9));
+    const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.028, 0.032, 4, 1, true), m('#6fb3de', 0.5)); sk.rotation.y = Math.PI / 4; sk.scale.set(1.25, 1, 0.75); sk.position.y = 0.021; sk.material.side = THREE.DoubleSide; g.add(sk);
+    for (let k = 0; k < 14; k++) bx(g, 0.012 + rnd() * 0.01, 0.003, 0.01, (rnd() - 0.5) * 0.06, 0.034 + rnd() * 0.004, (rnd() - 0.5) * 0.03, m(rnd() < 0.5 ? '#c7a27a' : '#eeeae2', 0.9)).rotation.set(rnd() - 0.5, rnd() * 3, rnd() - 0.5);
+    bx(g, 0.004, 0.05, 0.1, -0.048, 0.03, 0, m('#b8a99a', 0.9));
+    list.push(g);
+  }
+  { // 4 transport to WEPA: the truck with the blue WEPA curtain
+    const g = mk(); const sideTex = canvasTex(256, 96, (c, w, h) => { c.fillStyle = '#1f3f8f'; c.fillRect(0, 0, w, h); c.fillStyle = '#7fd0d6'; c.beginPath(); c.moveTo(0, 0); c.lineTo(60, 0); c.quadraticCurveTo(40, 60, 70, h); c.lineTo(0, h); c.fill(); c.fillStyle = '#fff'; c.font = '700 40px "Restart Hard"'; c.fillText('wepa', 100, 60); }, true);
+    sideTex.userData.crisp = null;
+    const curtain = [m('#1f3f8f', 0.6), m('#1f3f8f', 0.6), m('#f4f4f2', 0.6), m('#1f3f8f', 0.6), lmat4({ map: sideTex, roughness: 0.6 }), lmat4({ map: sideTex, roughness: 0.6 })];
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.04, 0.03), curtain); body.position.set(-0.01, 0.034, 0); g.add(body);
+    bx(g, 0.026, 0.034, 0.03, 0.044, 0.03, 0, m('#f4f4f2', 0.35), 0.004); bx(g, 0.004, 0.014, 0.026, 0.057, 0.036, 0, m('#22313f', 0.1));
+    for (const x of [-0.03, 0.0, 0.045]) for (const z of [-0.016, 0.016]) { const wl = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 16), m('#1b1b1b', 0.7)); wl.rotation.x = Math.PI / 2; wl.position.set(x, 0.008, z); g.add(wl); }
+    list.push(g);
+  }
+  { // 5 new hygiene paper: the paper mill with a pallet of finished rolls
+    const g = mk(); bx(g, 0.1, 0.005, 0.1, 0, 0.0025, 0, m('#9aa496', 0.9));
+    bx(g, 0.06, 0.03, 0.04, -0.012, 0.02, -0.02, m('#f2f2ef', 0.6)); bx(g, 0.03, 0.045, 0.03, 0.03, 0.027, -0.025, m('#e8e8e4', 0.6));
+    const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.08, 12), m('#dcdcd8', 0.6)); ch.position.set(0.035, 0.05, 0.0); g.add(ch);
+    for (const [x, z] of [[-0.03, 0.02], [-0.01, 0.025]]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.028, 16), m('#b8bcbf', 0.3, { metalness: 0.6 })); s.position.set(x, 0.019, z); g.add(s); }
+    bx(g, 0.03, 0.004, 0.022, 0.02, 0.007, 0.032, m('#b98d5a', 0.8));
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.01, 12), m('#fbfbf8', 0.9)); r.position.set(0.01 + a * 0.01, 0.014, 0.026 + b * 0.012); g.add(r); }
+    list.push(g);
+  }
+  const order = [3, 0, 4, 1, 2]; // shuffled on the tray
+  return list.map((g, k) => { const s = order.indexOf(k), a = -2.25 + s * 0.27, home = lp(MAP_C.x + 0.95 * Math.cos(a), MAP_C.y + 0.95 * Math.sin(a), 0.79);
+    g.scale.setScalar(1.6); g.position.copy(home); g.rotation.y = -a + Math.PI / 2; LIVE4.add(g);
+    const meshes = []; g.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    return { g, home, rotY: g.rotation.y, meshes, k }; });
+})();
+// a holder under each miniature so they stand on the rim
+MINIS.forEach((M) => { const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 32), lmat4({ color: '#f6f4f0', roughness: 0.4 })); ped.position.copy(M.home).add(new V3(0, -0.01, 0)); LIVE4.add(ped); M.ped = ped; });
+const mapView = () => ({ target: b4(3.7, 2.9, 0.72), dir: new V3(0, 1.25, 1).normalize(), up: UP, dist: 24, fov: fovFor(2.55) });
+function resetMinis() { LP.placed = [false, false, false, false, false]; LP.sel = -1; MINIS.forEach((M) => { gsap.killTweensOf(M.g.position); M.g.position.copy(M.home); M.g.rotation.set(0, M.rotY, 0); M.g.scale.setScalar(1.6); }); mapTexDraw(); }
+async function loopEnter(fly, review = false) {
+  await fly; if (station !== 'maptable') return;
+  mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
+  const back = () => { stopNarration(); feedback(null); done.add('maptable'); leaveObject('maptable'); };
+  hint(T.M4_LOOP_Q, T.M4_LOOP_HINT);
+  const tip = el('div', 'm4tip'); tip.style.display = 'none'; closeUI.append(tip);
+  const showTip = (k, p) => { const [x, y] = toStage(p); tip.textContent = T['M4_LOOP_S' + (k + 1)]; Object.assign(tip.style, { left: x + 'px', top: y - 60 + 'px', display: 'block' }); };
+  let busy = true;
+  const intro = review ? null : narrate('M4_LOOP_01'); if (intro) await intro; if (station !== 'maptable') return;
+  busy = false;
+  if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]);
+  const miniHit = () => { for (const M of MINIS) if (!LP.placed[M.k] && ray.intersectObjects(M.meshes, false).length) return M.k; return -1; };
+  const slotHit = () => { const h = ray.intersectObject(mapMesh, false)[0]; if (!h) return -1; const lpnt = LIVE4.worldToLocal(h.point.clone()); const mx = (lpnt.x - MAP_C.x) / MAP_C.r, my = (-lpnt.z - MAP_C.y) / MAP_C.r; for (let k = 0; k < 5; k++) if (Math.abs(mx - LOOP_SLOTS[k][0]) < 0.14 && Math.abs(my - LOOP_SLOTS[k][1]) < 0.14) return k; return -1; };
+  const select = (k) => { if (LP.sel >= 0 && LP.sel !== k) { const M = MINIS[LP.sel]; gsap.to(M.g.position, { y: M.home.y, duration: 0.3 }); } LP.sel = k; if (k >= 0) { const M = MINIS[k]; gsap.to(M.g.position, { y: M.home.y + 0.08, duration: 0.3, ease: 'power2.out' }); showTip(k, M.g.position.clone().add(new V3(0, 0.15, 0)).applyMatrix4(LIVE4.matrixWorld)); } else tip.style.display = 'none'; };
+  closeHover = () => { if (busy) return false; return miniHit() >= 0 || (LP.sel >= 0 && slotHit() >= 0); };
+  closeClick = async () => {
+    if (busy) return;
+    const mk = miniHit(); if (mk >= 0) { select(mk === LP.sel ? -1 : mk); return; }
+    const sk = slotHit(); if (sk < 0 || LP.sel < 0) return;
+    const M = MINIS[LP.sel]; busy = true; tip.style.display = 'none';
+    if (sk !== M.k) { // wrong place: it hops to the place and back
+      const p = slotPos(sk); await new Promise((res) => gsap.timeline({ onComplete: res }).to(M.g.position, { x: p.x, z: p.z, y: p.y + 0.12, duration: 0.45, ease: 'power2.inOut' }).to(M.g.rotation, { z: 0.25, duration: 0.08, yoyo: true, repeat: 3 }).to(M.g.position, { x: M.home.x, z: M.home.z, y: M.home.y, duration: 0.5, ease: 'power2.inOut' }));
+      feedback(T.M4_LOOP_WRONG, [T['M4_LOOP_S' + (sk + 1)]], 'bad'); LP.sel = -1; busy = false; return;
+    }
+    feedback(null);
+    const p = slotPos(sk); await new Promise((res) => gsap.timeline({ onComplete: res }).to(M.g.position, { x: p.x, z: p.z, y: p.y + 0.15, duration: 0.5, ease: 'power2.inOut' }).to(M.g.position, { y: p.y, duration: 0.25, ease: 'bounce.out' }).to(M.g.rotation, { y: 0, duration: 0.4 }, 0));
+    LP.placed[sk] = true; LP.sel = -1; mapTexDraw();
+    gsap.fromTo(M.g.scale, { x: 1.6, y: 1.6, z: 1.6 }, { x: 1.75, y: 1.75, z: 1.75, duration: 0.18, yoyo: true, repeat: 1 });
+    showTip(sk, p.clone().add(new V3(0, 0.2, 0)).applyMatrix4(LIVE4.matrixWorld)); await sleep(1300); tip.style.display = 'none';
+    if (LP.placed.every(Boolean)) { await loopFinale(); if (station !== 'maptable') return; feedback(T.M4_LOOP_FIN, [], 'ok'); if (!review) await narrate('M4_LOOP_02'); if (station !== 'maptable') return; actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]); return; }
+    busy = false;
+  };
+}
+async function loopFinale() { // a sheet of paper travels the road from 1 to 5, then back to the start: the cycle closes
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.09), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, toneMapped: false }));
+  sheet.rotation.x = -Math.PI / 2; LIVE4.add(sheet);
+  const pts = [0, 1, 2, 3, 4].map((k) => slotPos(k).add(new V3(0, 0.12, 0)));
+  const curve = new THREE.CatmullRomCurve3([...pts, pts[0].clone().add(new V3(0.6, 0.05, 0.4))], true);
+  const s = { t: 0 }; await new Promise((res) => gsap.to(s, { t: 1, duration: 4.2, ease: 'power1.inOut', onUpdate: () => { sheet.position.copy(curve.getPointAt(s.t)); sheet.rotation.z = s.t * Math.PI * 4; }, onComplete: res }));
+  LIVE4.remove(sheet); sheet.geometry.dispose();
+}
+
+// ---------- Station 3: the sales counter – feature becomes benefit, the question comes out of the dispenser ----------
+const DSP = { x: 6.6, y: 4.29, z: 1.62 }; // wall face of the display panel behind the counter; z = paper slot height
+(() => { // display panel standing behind the counter, the HYGINITY dispenser on it facing the room
+  const panel = new THREE.Mesh(roundBox(1.0, 2.25, 0.05, 0.01, 6), lmat4({ color: '#f6f4f0', roughness: 0.6 })); panel.position.copy(lp(DSP.x, DSP.y + 0.025, 1.125)); LIVE4.add(panel);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.002, 0.03, 0.052), lmat4({ color: PINK })); band.position.copy(lp(DSP.x, DSP.y + 0.025, 2.1)); LIVE4.add(band);
+  const H = hyginity('R2'); H.g.position.copy(lp(DSP.x, DSP.y, DSP.z + HY_DIMS.R2[1] / 2 + 0.004)); LIVE4.add(H.g); // local +z (out of the panel) = towards the front of the room
+  H.g.traverse((o) => { if (o.isMesh && o.material.envMap) { o.material.envMap = roomEnv4; o.material.needsUpdate = true; } });
+  const tab = hySheet(TWL.W, 0.07, H.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, 0.13, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnv4 })); DSP.tab = tab;
+})();
+const TWL4 = { x: 0.13, y: 0, z: DSP.z, toW: (out, lat, h) => b4(DSP.x + lat, DSP.y - out, h), env: () => roomEnv4 };
+const ctrView = () => ({ target: b4(DSP.x, DSP.y - 0.1, 1.55), dir: new V3(0.08, 0.12, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.4) });
+const FB_OK = [2, 2, 2]; // the benefit is the second statement in every round (shown in this order)
+function drawFeature(g, w, h, st) {
+  const pad = 40; g.fillStyle = PINK; g.font = '700 30px "Restart Hard"'; g.fillText(T.M4_FB_FEAT.toUpperCase(), pad, 120);
+  g.fillStyle = '#1d1d1b'; g.font = '700 36px "Restart Hard"'; let y = wrapText(g, T['M4_FB_F' + st.r], pad, 168, w - pad * 2, 44) + 10;
+  g.fillStyle = '#5a5a58'; g.font = '400 30px "Restart Hard"'; y = wrapText(g, T.M4_FB_ASK, pad, y + 8, w - pad * 2, 38) + 14;
+  const regs = [];
+  [1, 2, 3].forEach((k) => {
+    const ok = st.answered && k === FB_OK[st.r - 1], bad = st.bad === k, r = { id: k, x: pad, y, w: w - pad * 2, h: 118 };
+    g.fillStyle = ok ? 'rgba(46,139,87,0.16)' : bad ? 'rgba(192,57,43,0.14)' : st.hover === k ? 'rgba(225,0,125,0.08)' : 'rgba(255,255,255,0.55)';
+    g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 16); g.fill();
+    g.setLineDash(ok || bad ? [] : [10, 8]); g.lineWidth = ok || bad || st.hover === k ? 6 : 4; g.strokeStyle = ok ? '#2e8b57' : bad ? '#c0392b' : st.hover === k ? PINK : '#a39684'; g.stroke(); g.setLineDash([]);
+    g.fillStyle = ok ? '#1f6b41' : bad ? '#a0302a' : '#1d1d1b'; g.font = '500 29px "Restart Hard"'; wrapText(g, T[`M4_FB_O${st.r}${k}`], r.x + 22, r.y + 46, r.w - 44, 36);
+    regs.push(r); y += r.h + 16;
+  });
+  if (st.answered) { g.fillStyle = '#1f6b41'; g.font = '500 27px "Restart Hard"'; wrapText(g, T.M4_FB_OK, pad, y + 30, w - pad * 2, 36); }
+  return st.answered ? [] : regs;
+}
+async function ctrEnter(fly, review = false) {
+  await fly; if (station !== 'counter') return;
+  mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side'; useTowelSlot(TWL4);
+  DSP.tab.visible = false;
+  const back = () => { stopNarration(); note(null); feedback(null); closeClick = null; closeHover = null; removeTowels(); DSP.tab.visible = true; done.add('counter'); leaveObject('counter'); };
+  if (review) actions([{ label: T.UI_BACK, onClick: back }]);
+  hint(T.M4_FB_Q, T.M4_FB_PULL);
+  const intro = review ? null : narrate('M4_FB_01');
+  async function round(r) {
+    const st = { r }; const t = makeTowel3D((g, w, h) => drawFeature(g, w, h, st));
+    await new Promise((res) => pullTowel(t, res, r === 1 ? intro : null));
+    if (station !== 'counter') return false;
+    if (r > 1 && SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: feature ' + r + ' and its three statements are a draft (the concept gives one example only).');
+    hint(T.M4_FB_Q, T.M4_FB_ASK);
+    await new Promise((res) => {
+      closeHover = () => { const id = st.answered ? null : towelRegion(t); if (st.hover !== id) { st.hover = id; t.redraw(); } return id !== null; };
+      closeClick = async () => {
+        const id = towelRegion(t); if (id === null || st.answered) return;
+        if (id !== FB_OK[r - 1]) { st.bad = id; st.hover = null; t.redraw(); feedback(T.UI_NOT_QUITE, [T.M4_FB_NO], 'bad'); return; }
+        st.answered = true; st.bad = null; st.hover = null; closeClick = null; closeHover = null; t.redraw(); feedback(T.UI_CORRECT, [], 'ok');
+        await sleep(3200); res();
+      };
+    });
+    if (station !== 'counter') return false;
+    feedback(null); note(null); await tearTowel3D(t); return true;
+  }
+  for (let r = 1; r <= 3; r++) { if (!(await round(r))) return; if (r < 3) hint(T.M4_FB_Q, T.M4_FB_PULL2); }
+  if (!review) await narrate('M4_FB_02'); if (station !== 'counter') return;
+  actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+}
+
+// ---------- Station 4: the lounge – a video call with a customer (three situations, then the knowledge check) ----------
+const CALL_SIT = [ // customer question, the three answers (B is right), customer reactions
+  { q: 'M4_CUST_S1_Q', ok: 1 }, { q: 'M4_CUST_S2_Q', ok: 1 }, { q: 'M4_CUST_S3_Q', ok: 1 },
+];
+const KC_OK = [0, 2, 4];
+const callView = () => sideView(b4(0.06, 1.47, 1.6), new V3(1, 0.1, 0.12), 1.2, 0.13);
+function snapshotChar() { // a still of the player character from the front for the self view of the call
+  const rt = new THREE.WebGLRenderTarget(320, 240); const cam = new THREE.PerspectiveCamera(26, 4 / 3, 0.1, 20);
+  const p = player.root.position, yaw = player.yaw, fwd = new V3(Math.sin(yaw), 0, Math.cos(yaw));
+  cam.position.copy(p).add(new V3(0, 1.52, 0)).addScaledVector(fwd, 1.25); cam.lookAt(p.clone().add(new V3(0, 1.45, 0)));
+  const vis = scene.children.map((o) => [o, o.visible]); scene.children.forEach((o) => { if (o !== player.root && !o.isLight) o.visible = false; });
+  const bg = scene.background; scene.background = new THREE.Color('#d9d3cb');
+  const ops = charMeshes().map((m) => [m, m.material.opacity, m.visible]); ops.forEach(([m]) => { m.material.opacity = 1; m.visible = true; }); // the character is faded out in the close-up
+  const rootVis = player.root.visible; player.root.visible = true; player.root.updateMatrixWorld(true);
+  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);
+  scene.background = bg; vis.forEach(([o, v]) => { o.visible = v; }); ops.forEach(([m, o, v]) => { m.material.opacity = o; m.visible = v; }); player.root.visible = rootVis;
+  const px = new Uint8Array(320 * 240 * 4); renderer.readRenderTargetPixels(rt, 0, 0, 320, 240, px); rt.dispose();
+  const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d'), im = g.createImageData(320, 240);
+  for (let y = 0; y < 240; y++) im.data.set(px.subarray((239 - y) * 1280, (240 - y) * 1280), y * 1280);
+  for (let i = 0; i < im.data.length; i += 4) for (let j = 0; j < 3; j++) im.data[i + j] = 255 * Math.pow(im.data[i + j] / 255, 1 / 2.2); // linear -> sRGB
+  g.putImageData(im, 0, 0); return c;
+}
+function custClip(id) { // plays the customer's clip; until the videos are in, a still card with the line as subtitle and a reading time
+  const box = document.querySelector('.m4cust'); if (!box) return Promise.resolve();
+  const txt = box.querySelector('.m4sub'); txt.textContent = T[id]; txt.style.opacity = 1;
+  const v = box.querySelector('video');
+  return new Promise((res) => {
+    let doneP = false; const fin = () => { if (doneP) return; doneP = true; gsap.to(txt, { opacity: 0, duration: 0.4, delay: 0.6 }); res(); };
+    v.onerror = () => { v.style.opacity = 0; setTimeout(fin, Math.max(2600, T[id].length * 62)); };
+    v.onended = fin; v.src = `video/${id}.mp4`; v.muted = muted; v.style.opacity = 1;
+    v.play().catch(() => { v.style.opacity = 0; setTimeout(fin, Math.max(2600, T[id].length * 62)); });
+  });
+}
+async function callEnter(fly, review = false) {
+  await fly; if (station !== 'lounge') return;
+  mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top';
+  const back = () => { stopNarration(); note(null); feedback(null); closeUI.querySelector('.m4call')?.remove(); done.add('lounge'); leaveObject('lounge'); };
+  hint(T.M4_CALL_Q, '');
+  const sr = (() => { const s = N4.LNG_screen_print; s.updateWorldMatrix(true, false); const g = s.geometry; g.computeBoundingBox(); const b = g.boundingBox, xs = [], ys = [];
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const [px, py] = toStage(new V3(x, y, z).applyMatrix4(s.matrixWorld)); xs.push(px); ys.push(py); }
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; })();
+  const call = el('div', 'm4call'); Object.assign(call.style, { left: sr[0] + 'px', top: sr[1] + 'px', width: sr[2] - sr[0] + 'px', height: sr[3] - sr[1] + 'px' });
+  const cust = el('div', 'm4cust'); const vid = document.createElement('video'); vid.playsInline = true; vid.preload = 'auto'; cust.append(vid);
+  const tag = el('div', 'm4tag'); tag.append(el('b', null, T.M4_CALL_WHO), el('span', null, T.M4_CALL_NAME)); cust.append(tag, el('div', 'm4sub'));
+  const self = el('div', 'm4self'); const shot = snapshotChar(); shot.className = 'm4shot'; self.append(shot, el('div', 'm4bubble'));
+  call.append(cust, self); closeUI.append(call);
+  const panel = el('div', 'm4panel'); closeUI.append(panel);
+  gsap.fromTo(call, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5 });
+  if (!review) { await narrate('M4_CALL_01'); if (station !== 'lounge') return; }
+  const say = (text) => { const b = self.querySelector('.m4bubble'); b.textContent = text; gsap.fromTo(b, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35 }); gsap.fromTo(shot, { y: 0 }, { y: -3, duration: 0.25, yoyo: true, repeat: 3 }); };
+  for (let i = 0; i < 3; i++) {
+    hint(T.M4_CALL_Q, T.M4_CALL_SIT.replace('{i}', String(i + 1)));
+    if (i > 0 && SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: situation ' + (i + 1) + ' is a draft (the concept describes situation 1 only).');
+    else if (i === 0 && SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the customer reactions are drafts.');
+    panel.innerHTML = ''; self.querySelector('.m4bubble').textContent = '';
+    await custClip(CALL_SIT[i].q); if (station !== 'lounge') return;
+    panel.append(el('small', null, T.M4_CALL_HOW));
+    let solved = false;
+    while (!solved) {
+      const pick = await new Promise((res) => { ['A', 'B', 'C'].forEach((L, k) => { const b = el('button', 'm4opt'); b.append(el('b', null, L), el('span', null, T[`M4_CALL_S${i + 1}_${L}`])); b.onclick = () => res(k); panel.append(b); }); });
+      panel.querySelectorAll('.m4opt').forEach((b, k) => { b.disabled = true; if (k === pick) b.classList.add(pick === CALL_SIT[i].ok ? 'ok' : 'bad'); });
+      say(T[`M4_CALL_S${i + 1}_${'ABC'[pick]}`]);
+      await sleep(900); await custClip(`M4_CUST_S${i + 1}_${'ABC'[pick]}`); if (station !== 'lounge') return;
+      solved = pick === CALL_SIT[i].ok;
+      if (!solved) { feedback(T.UI_NOT_QUITE, [T.M4_CALL_AGAIN], 'bad'); await sleep(1200); panel.querySelectorAll('.m4opt').forEach((b) => b.remove()); feedback(null); }
+    }
+    feedback(T.UI_CORRECT, [], 'ok'); await sleep(1400); feedback(null);
+  }
+  // the knowledge check, asked by the customer at the end of the call
+  note(null); hint(T.M4_CALL_Q, T.M4_CALL_KC); panel.innerHTML = ''; self.querySelector('.m4bubble').textContent = '';
+  await custClip('M4_CUST_KC_Q'); if (station !== 'lounge') return;
+  panel.append(el('small', null, T.M4_CALL_KC));
+  const sel = new Set(), boxes = [1, 2, 3, 4, 5].map((k) => { const b = el('button', 'm4chk'); b.append(el('i'), el('span', null, T['M4_CALL_KCO' + k])); b.onclick = () => { if (b.disabled) return; if (sel.has(k - 1)) sel.delete(k - 1); else if (sel.size < 3) sel.add(k - 1); boxes.forEach((x, j) => x.classList.toggle('on', sel.has(j))); chk.disabled = sel.size !== 3; }; panel.append(b); return b; });
+  const chk = el('button', 'm4check', T.M4_CALL_CHECK); chk.disabled = true; panel.append(chk);
+  await new Promise((res) => { chk.onclick = res; });
+  boxes.forEach((b, j) => { b.disabled = true; b.classList.add(KC_OK.includes(j) ? 'ok' : (sel.has(j) ? 'bad' : 'off')); });
+  chk.remove();
+  const right = [...sel].filter((j) => KC_OK.includes(j)).length;
+  feedback(right === 3 ? T.UI_CORRECT : T.M4_CALL_SCORE.replace('{n}', String(right)), [T.M4_CALL_SOL], right === 3 ? 'ok' : 'bad');
+  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the customer\'s summary is a draft.');
+  await custClip('M4_CUST_KC_SUM'); if (station !== 'lounge') return;
+  note(null); const end = el('div', 'm4ended', T.M4_CALL_END); cust.append(end); gsap.fromTo(end, { opacity: 0 }, { opacity: 1, duration: 0.5 });
+  if (!review) { await narrate('M4_CALL_02'); if (station !== 'lounge') return; }
+  actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+}
+
+// ---------- room 4 objects, nav and module end ----------
+Object.assign(OBJ, {
+  services: { spot: b4(3.15, 4.35, 0), yaw: Math.PI, meshes: [...showMeshes(['SRV_']), ...podMeshes.flat()], glow: showMeshes(['SRV_ring_']), view: srvView, enter: srvEnter, review: (fly) => srvEnter(fly, true), hide: () => charMeshes() },
+  maptable: { spot: b4(3.7, 1.55, 0), yaw: Math.PI, meshes: [...showMeshes(['MAP_']), mapMesh, ...MINIS.flatMap((M) => M.meshes)], glow: showMeshes(['MAP_ring', 'MAP_top']), view: mapView, enter: loopEnter, review: (fly) => loopEnter(fly, true), hide: () => charMeshes() },
+  counter: { spot: b4(6.6, 3.0, 0), yaw: Math.PI, meshes: showMeshes(['CTR_']), glow: showMeshes(['CTR_top', 'CTR_body']), view: ctrView, enter: ctrEnter, review: (fly) => ctrEnter(fly, true), hide: () => charMeshes() },
+  lounge: { spot: b4(2.25, 1.6, 0), yaw: -Math.PI / 2, meshes: showMeshes(['LNG_']), glow: showMeshes(['LNG_screen_bezel']), view: callView, enter: callEnter, review: (fly) => callEnter(fly, true), hide: () => charMeshes() },
+});
+addGlowable(['services', 'maptable', 'counter', 'lounge']);
+makeHalos(['services', 'maptable', 'counter', 'lounge']);
+ROOM_MESHES.showroom = meshesOf([showGltf.scene, doorLight4]);
+LAYERS.showroom = scene.children.filter((o) => !o.isLight && !LAYERS.archive.includes(o) && !LAYERS.lobby.includes(o) && !LAYERS.customer.includes(o) && !LAYERS.strategy.includes(o) && ![catcher, key.target, bookSpot.target, CH.woman.root, CH.man.root].includes(o));
+ROOMS.showroom = { key: 'showroom', n: 4, x: C4, y: Y4, nav: NAV_SHOWROOM, order: ['services', 'maptable', 'counter', 'lounge'], done: new Set(), doorOpen: false, endStarted: false, unlocked: false, introPlayed: false,
+  view: fitRoomView(C4, 0.88, Y4), doors: showMeshes(['DOR_']), doorLight: doorLight4, start: [C4 + 6.3, -1.6, -2.3], intro: 'M4_ROOM_01',
+  allDone: () => moduleEnd4(), reviewEnd: () => moduleEnd4(), exit: () => toNextRoom(), root: showGltf.scene };
+ROOMS.strategy.exit = () => goToRoom('strategy', 'showroom');
+SLOT_ROOM[4] = 'showroom';
+async function moduleEnd4() {
+  mode = 'busy'; hint(null); keys.clear();
+  const card = el('div'); card.id = 'endcard'; card.classList.add('m2end');
+  const sat = el('div'); sat.append(el('h3', null, T.M4_END_T)); const ul = el('ul', 'm3endlines');
+  for (const k of [1, 2, 3]) { const li = el('li'); const dot = el('i'); dot.style.background = PINK; li.append(dot, el('span', null, T['M4_END_L' + k])); ul.append(li); }
+  sat.append(ul); card.append(sat); closeUI.append(card);
+  gsap.fromTo(card, { opacity: 0, scale: 0.96, xPercent: -50, yPercent: -50 }, { opacity: 1, scale: 1, xPercent: -50, yPercent: -50, duration: 0.5, ease: 'power2.out' });
+  gsap.fromTo(ul.children, { opacity: 0, x: 16 }, { opacity: 1, x: 0, stagger: 0.7, delay: 1.0, duration: 0.5, clearProps: 'opacity,transform' });
+  await narrate('M4_END_01');
+  actions([{ label: T.UI_CONTINUE, onClick: async () => {
+    actions([]); await new Promise((res) => gsap.to(card, { opacity: 0, duration: 0.4, onComplete: res })); card.remove();
+    gsap.to(N4.DOR_leaf.rotation, { y: -1.35, duration: 1.8, ease: 'power2.inOut' }); R.doorOpen = true;
+    mode = 'room'; updateRing(); hint(T.UI_DOOR_OPEN);
+  } }]);
+}
+
 scanCrisp();
 enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
 
@@ -3251,6 +3729,8 @@ function abortStation() { // review: leave the station at once, whatever it is d
   if (k === 'postcards') { gsap.killTweensOf(NL.MBX_flap.rotation); NL.MBX_flap.rotation.x = 0; }
   if (k === 'book') { gsap.killTweensOf(BK); prep = async () => { await sleep(300); await openBook(0); }; }
   if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
+  if (k === 'counter') { removeTowels(); DSP.tab.visible = true; }
+  if (k === 'maptable') { LP.sel = -1; MINIS.forEach((M) => { if (!LP.placed[M.k]) { gsap.killTweensOf(M.g.position); M.g.position.copy(M.home); } }); }
   if (k === 'case') EXB_KEYS.forEach((_, i) => liftExhibit(i, false));
   if (k === 'dispwall') swapDispenser(false);
   if (k === 'vitrines') for (let i = 0; i < 4; i++) showSample(i, VT.placed[i], false);
@@ -3272,6 +3752,9 @@ function resetStation(k) {
   if (k === 'dispwall') { DW.opened = new Set(); swapDispenser(false); }
   if (k === 'table') { if (FLY.mesh) dropFlyer(FLY.mesh, true); resetBros(); }
   if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
+  if (k === 'services') { SV.opened = new Set(); SV.finished = false; lowerPods(); }
+  if (k === 'maptable') resetMinis();
+  if (k === 'counter') { removeTowels(); DSP.tab.visible = true; }
 }
 if (REVIEW_MODE) {
   for (const k in ROOMS) { ROOMS[k].unlocked = true; ROOMS[k].doorOpen = true; }
