@@ -1733,9 +1733,9 @@ async function houseOut(dur = 2.4) {
   const others = Object.keys(ROOM_MESHES).filter((k) => k !== R.key);
   setRoomLight(roomGltf.scene, ROOMS.archive.unlocked ? 1 : 0.2);
   if (ROOMS.customer) setRoomLight(ROOMS.customer.root, ROOMS.customer.unlocked ? 1 : 0.2);
-  if (ROOMS.strategy) setRoomLight(ROOMS.strategy.root, ROOMS.strategy.unlocked ? 1 : 0.2);
+  for (const k of ['customer', 'strategy', 'showroom']) if (ROOMS[k]) setRoomLight(ROOMS[k].root, ROOMS[k].unlocked ? 1 : 0.2);
   const fadeIn = [...others.flatMap((k) => ROOM_MESHES[k]), ...SHELLS];
-  setOpacity(fadeIn, 0); setLayers({ lobby: true, archive: true, customer: true, strategy: true, house: true });
+  setOpacity(fadeIn, 0); setLayers({ ...Object.fromEntries(Object.keys(LAYERS).map((k) => [k, true])), house: true }); // every built room shows in the doll's house
   fadeMeshes(fadeIn.filter((m) => m.material !== HM.glass), 1, 1.3); gsap.to(HM.glass, { opacity: 0.25, duration: 1.3 });
   await flyTo(houseView(), dur);
 }
