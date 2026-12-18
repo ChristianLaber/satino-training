@@ -381,7 +381,7 @@
  "M4_SRV_T5": "Vandalism damage or a lost key? All spare parts, simply available in our shop.",
  "M4_SRV_T6": "The closed-loop solution for paper towels: used paper is collected, returned and turned into new hygiene paper.",
  "M4_LOOP_Q": "The cycle",
- "M4_LOOP_HINT": "Drag each figure onto its place on the road.",
+ "M4_LOOP_HINT": "Click a figure to look at it closely. Then drag it onto its place on the road.",
  "M4_LOOP_S1": "Paper towels are used in the washroom",
  "M4_LOOP_S2": "They are disposed of separately",
  "M4_LOOP_S3": "Collection in dedicated containers",
@@ -450,5 +450,7 @@
  "M4_END_T": "What you take with you",
  "M4_END_L1": "Satino offers six services on top of dispensers and paper – one portfolio from a single source.",
  "M4_END_L2": "Used paper towels are collected, go back to WEPA and return as new hygiene paper: the cycle closes.",
- "M4_END_L3": "Customers buy benefits, not features – listen first, then offer the right service."
+ "M4_END_L3": "Customers buy benefits, not features – listen first, then offer the right service.",
+ "M4_LOOP_INSPECT": "Drag to turn the figure. \"Back\" returns to the map.",
+ "M4_LOOP_BACK": "Back"
 }
