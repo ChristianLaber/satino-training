@@ -348,5 +348,15 @@
  "M3_END_T": "Our four product lines",
  "M3_BRD_NO": "Statement {i}",
  "M3_BRD_YOURS_OK": "Your answer was right",
- "M3_BRD_YOURS_BAD": "Your answer was wrong"
+ "M3_BRD_YOURS_BAD": "Your answer was wrong",
+ "M4_ROOM_01": "Welcome to the Satino Showroom. Here you discover what Satino offers beyond products – and why a concept is worth more than a product list. Start with our services.",
+ "M4_SRV_01": "Six services, one portfolio. Click the platforms one after another to see what Satino offers in addition to dispensers and paper.",
+ "M4_SRV_02": "Concepts, consulting, industry knowledge, installation, spare parts and the closed loop – together they make Satino a complete solution. Next, follow the path of a paper towel.",
+ "M4_LOOP_01": "What happens to a paper towel after it has been used? Place the five stations of the cycle on the map in the right order.",
+ "M4_LOOP_02": "The cycle closes: used paper towels become new hygiene paper. That is exactly the story we tell our customers.",
+ "M4_FB_01": "A feature only convinces when the customer sees what it does for them. Pull the paper towel and choose the statement that convinces the customer.",
+ "M4_FB_02": "Well done. Features describe the product – benefits describe what the customer gains.",
+ "M4_CALL_01": "A customer is calling. Listen to his concern and choose how you respond.",
+ "M4_CALL_02": "Well handled. You listened, asked the right questions and offered the right service.",
+ "M4_END_01": "Well done. You now know our services and the paper towel cycle – and how to turn features into benefits. The door to The Story of Hygiene is now open."
 }
