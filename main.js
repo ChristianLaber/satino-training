@@ -3737,7 +3737,7 @@ async function aiModel(url) {
   const root = (await loadModel(url)).scene;
   root.traverse((o) => { if (!o.isMesh) return; const m = o.material, dec = /^DEC_/.test(m.name), mir = /^MIRROR/.test(m.name);
     o.material = new THREE.MeshStandardMaterial({ name: m.name, color: m.color, map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, metalnessMap: m.metalnessMap || null,
-      roughness: dec ? 0.8 : mir ? 0.06 : m.roughness, metalness: dec ? 0 : mir ? 0.85 : m.metalness, envMap: dec ? null : roomEnv4, envMapIntensity: mir ? 0.75 : 0.7 }); if (mir) o.material.color.set('#c9d3d8'); /* cool glass tint so the mirror does not read as a peach panel */ /* printed curtains are matte: no room reflection */
+      roughness: dec ? 0.8 : mir ? 0.06 : m.roughness, metalness: dec ? 0 : mir ? 0.85 : m.metalness, envMap: dec ? null : roomEnv4, envMapIntensity: mir ? 0.75 : 0.7, side: THREE.DoubleSide }); /* AI meshes have some faces turned the wrong way: show both sides */ if (mir) o.material.color.set('#c9d3d8'); /* cool glass tint so the mirror does not read as a peach panel */ /* printed curtains are matte: no room reflection */
     if (m.map) m.map.anisotropy = 8; o.castShadow = !mir; o.receiveShadow = !dec; });
   return root;
 }
@@ -3748,7 +3748,19 @@ const fitMini = (src, size, yaw = 0) => { // scaled so its larger footprint side
 const bakedMini = (root, cx) => { const g = new THREE.Group(); root.scale.setScalar(MINI_SC); root.position.set(-cx * MINI_SC, 0.701 * MINI_SC, 0); g.add(root); return g; };
 const MINI_BUILD = [
   () => { // 1 the washroom: tiled corner with vanity, basin and tap, mirror, the black paper towel dispenser, soap dispenser and bin (AI model with its own base)
-    const g = new THREE.Group(); g.add(fitMini(WASH_AI, MINI_W)); return g;
+    const g = new THREE.Group(), turn = fitMini(WASH_AI, MINI_W), t = turn.children[0], k = t.scale.x; g.add(turn);
+    const P = (bx, by, bz) => new V3(bx, bz, -by).multiplyScalar(k).add(t.position); // Blender point of the AI model -> miniature
+    const place = (o, h, at, { wall = null, top = null, floor = false } = {}) => { // scale to height h (model units), back against the left wall, top or foot at the given height
+      o.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(o); o.scale.multiplyScalar(h * k / (b.max.y - b.min.y)); o.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(o);
+      const c = b.getCenter(new V3()); o.position.x += P(wall, 0, 0).x - b.min.x; o.position.z += at.z - c.z; o.position.y += floor ? at.y - b.min.y : P(0, 0, top).y - b.max.y; g.add(o); return o; };
+    const WALL = -0.1727 + 0.002, FLOOR = 0.0467;
+    // the Satino products: HYGINITY towel dispenser with a towel, the soap dispenser beside it, the black Satino bin below
+    const HYm = hyginity('R2'); HYm.g.rotation.y = Math.PI / 2; place(HYm.g, 0.235, P(0, -0.234, 0), { wall: WALL, top: 0.62 });
+    hySheet(0.2, 0.06, HYm.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, 0.13, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnv4 }));
+    const SO = hyginity('SOAP'); SO.g.rotation.y = Math.PI / 2; place(SO.g, 0.12, P(0, -0.088, 0), { wall: WALL, top: 0.535 });
+    const bin = satinoBin(1); bin.rotation.y = Math.PI / 2; place(bin, 0.285, P(0, -0.236, FLOOR), { wall: WALL + 0.004, floor: true });
+    for (const o of [HYm.g, SO.g, bin]) o.traverse((m) => { if (m.isMesh) { m.castShadow = true; if (m.material.envMap) m.material.envMap = roomEnv4; } });
+    return g;
   },
   () => { // 2 separate disposal: the waste hall – corrugated walls, roof, two 1100-litre containers (blue lid: paper towels only), Satino bins with used towels
     const g = new THREE.Group(); plinth(g, lmat4({ map: rep(TX_CONC, 0.8, 0.8), normalMap: rep(TX_CONC_N, 0.8, 0.8), roughness: 0.85, envMapIntensity: 0.5 }));
