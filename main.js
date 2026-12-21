@@ -3809,24 +3809,28 @@ const MINI_BUILD = [
     const puffT = texN(128, 128, (c, w, h) => { const rg = c.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); rg.addColorStop(0, 'rgba(255,255,255,0.85)'); rg.addColorStop(0.5, 'rgba(250,250,250,0.4)'); rg.addColorStop(1, 'rgba(250,250,250,0)'); c.fillStyle = rg; c.fillRect(0, 0, w, h); });
     const top = P(MILL_STACK[0], MILL_STACK[1], MILL_STACK[2]), sc = k / 0.19; // steam sized to the model
     const puffs = [0, 1, 2, 3, 4, 5].map(() => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, transparent: true, depthWrite: false, opacity: 0.8 })); sp.position.copy(top); g.add(sp); return sp; });
-    gsap.ticker.add(() => { const tt = performance.now() / 1000; puffs.forEach((sp, i) => { const f = (tt * 0.22 + i / 6) % 1; sp.position.set(top.x + f * 0.02 * sc, top.y + 0.002 + f * 0.05 * sc, top.z + f * 0.004 * sc); sp.scale.setScalar((0.008 + f * 0.03) * sc); sp.material.opacity = 0.7 * Math.sin(f * Math.PI); }); });
+    const upV = new V3(); gsap.ticker.add(() => { const tt = performance.now() / 1000, upright = THREE.MathUtils.clamp((upV.setFromMatrixColumn(g.matrixWorld, 1).normalize().y - 0.9) / 0.08, 0, 1); /* steam only while the figure stands upright, not while it is tipped in the close look */
+      puffs.forEach((sp, i) => { const f = (tt * 0.22 + i / 6) % 1; sp.position.set(top.x + f * 0.02 * sc, top.y + 0.002 + f * 0.05 * sc, top.z + f * 0.004 * sc); sp.scale.setScalar((0.008 + f * 0.03) * sc); sp.material.opacity = 0.7 * Math.sin(f * Math.PI) * upright; }); });
     return enlarge(g, 1.6);
   },
 ];
 const MINI_SCALE = 1.0;
+const solidBox = (g) => { // bounds of the solid parts only: steam sprites and other effects must not change pivot or close-look framing
+  g.updateMatrixWorld(true); const b = new THREE.Box3(), t = new THREE.Box3();
+  g.traverse((o) => { if (o.isMesh && o.visible && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.union(t.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } }); return b; };
 const SPQ = new THREE.Quaternion(), SPW = new THREE.Quaternion(), SPA = new V3();
 const spinHome = (M, dur = 0.6) => { const sp = M.g.userData.spin; if (!sp) return; gsap.killTweensOf(sp.userData); const q0 = sp.quaternion.clone(), I = new THREE.Quaternion(); sp.userData.t = 0; gsap.to(sp.userData, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => sp.quaternion.slerpQuaternions(q0, I, sp.userData.t) }); };
 const MINIS = (() => {
   const order = [3, 0, 4, 1, 2]; // shuffled on the rim of the table
   return MINI_BUILD.map((build, k) => {
     const g = finishMini(build());
-    if (!g.userData.photo) { const box = new THREE.Box3().setFromObject(g), cy = (box.min.y + box.max.y) / 2, piv = new THREE.Group(); piv.position.y = cy; [...g.children].forEach((o) => { o.position.y -= cy; piv.add(o); }); g.add(piv); g.userData.spin = piv; } // turns about its own centre in the close look
+    if (!g.userData.photo) { const box = solidBox(g), cy = (box.min.y + box.max.y) / 2, piv = new THREE.Group(); piv.position.y = cy; [...g.children].forEach((o) => { o.position.y -= cy; piv.add(o); }); g.add(piv); g.userData.spin = piv; } // turns about its own centre in the close look
     const s = order.indexOf(k), a = -2.30 + s * 0.29 + (s > 0 ? 0.04 : 0), R = 0.96, home = new V3(MAP_O.x + R * Math.cos(a), MAP_O.y, MAP_O.z - R * Math.sin(a));
     g.position.copy(home); g.scale.setScalar(MINI_SCALE); LIVE4.add(g);
     const meshes = []; if (g.userData.photo) meshes.push(g.userData.photo.proxy); else g.traverse((o) => { if (o.isMesh) meshes.push(o); });
     // a soft contact shadow under the plinth
     const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0.7 })); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.0006; if (!g.userData.photo) g.add(cs);
-    const r = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere()).radius; // close-look framing follows the figure's size
+    const r = solidBox(g).getBoundingSphere(new THREE.Sphere()).radius; // close-look framing follows the figure's size
     return { g, home, meshes, k, r };
   });
 })();
