@@ -3741,12 +3741,13 @@ async function aiModel(url) {
     if (m.map) m.map.anisotropy = 8; o.castShadow = !mir; o.receiveShadow = !dec; });
   return root;
 }
-const [TRUCK_AI, WASH_AI, BIN_AI, HALL_AI, YARD_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb'), aiModel('models/mini_hall_ai.glb'), aiModel('models/mini_yard_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
+const [TRUCK_AI, WASH_AI, BIN_AI, HALL_AI, YARD_AI, MILL_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb'), aiModel('models/mini_hall_ai.glb'), aiModel('models/mini_yard_ai.glb'), aiModel('models/mini_mill_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
 const tiles4 = (src, tint, alpha, grout, gw) => { // 4 x 4 tiles drawn over a photo texture (keeps its natural variation), joints on the edges so it repeats seamlessly
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.drawImage(src.image, 0, 0, 1024, 1024);
   x.globalAlpha = alpha; x.fillStyle = tint; x.fillRect(0, 0, 1024, 1024); x.globalAlpha = 1; x.fillStyle = grout;
   for (let i = 0; i <= 4; i++) { x.fillRect(i * 256 - gw / 2, 0, gw, 1024); x.fillRect(0, i * 256 - gw / 2, 1024, gw); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+const MILL_STACK = [0.077, 0.212, 0.31]; // chimney top of the mill model (Blender coordinates)
 const enlarge = (g, s) => { const big = new THREE.Group(); g.scale.setScalar(s); big.add(g); return big; }; // a miniature shown larger (scale on the inner group: the station resets the outer one)
 const fitMini = (src, size, yaw = 0) => { // scaled so its larger footprint side is `size`, standing on y = 0 of a turn group
   const t = src.clone(true), turn = new THREE.Group(); turn.rotation.y = yaw; turn.add(t); const b = new THREE.Box3().setFromObject(t), sz = b.getSize(new V3()), k = size / Math.max(sz.x, sz.z), c = b.getCenter(new V3());
@@ -3802,59 +3803,14 @@ const MINI_BUILD = [
     const turn = fitMini(TRUCK_AI, 0.128, Math.PI / 2 + 0.28); turn.position.y = MINI_G + 0.0004; g.add(turn); // cab to the right, a little towards the viewer
     return enlarge(g, 1.8); // the truck miniature is shown larger, closer to the washroom and the other scenes
   },
-  () => { // 5 new hygiene paper: the paper mill from the aerial photo – halls, tower, silos, chimney with steam, trees, parking, pallets of finished packs
-    const g = new THREE.Group();
-    plinth(g, lmat4({ map: rep(TX_GRASS, 1.3, 1.3), bumpMap: rep(TX_GRASS, 1.3, 1.3), bumpScale: 1.2, roughness: 0.95, envMapIntensity: 0.4 }));
-    const y0 = MINI_G, wh = weathered('#ffffff', { map: rep(TX_PLAST, 1, 1), r: 0.75, dirt: 0.35, dirtH: 0.012, mott: 0.06, wear: 0.02 }), roof = weathered('#7a7e82', { map: rep(TX_CONC, 1, 1), r: 0.8, m: 0.1, dirt: 0, mott: 0.2, wear: 0 }), win = lmat4({ map: texN(512, 64, (c, w, h) => { c.fillStyle = '#d9dcdc'; c.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 32) { const lg = c.createLinearGradient(x, 0, x + 32, h); lg.addColorStop(0, '#5c6b78'); lg.addColorStop(0.5, '#2a3540'); lg.addColorStop(1, '#3d4a56'); c.fillStyle = lg; c.fillRect(x + 3, 6, 26, h - 12); c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x + 6, 8, 5, h - 16); } }, [2, 1]), roughness: 0.15, metalness: 0.3, envMapIntensity: 1.3 });
-    const band = (x, y, z, w, d) => { pt(g, BX(w + 0.0004, 0.0035, d + 0.0004), win, x, y, z); };
-    const yard = (w, d, x, z, mat) => pt(g, new THREE.PlaneGeometry(w, d), mat, x, y0 + 0.0004, z, -Math.PI / 2).castShadow = false;
-    yard(MINI_W - 0.006, 0.05, 0, 0.044, lmat4({ map: rep(TX_ASPH, 1.6, 0.55), roughnessMap: rep(TX_ASPH_R, 1.6, 0.55), bumpMap: rep(TX_ASPH, 1.6, 0.55), bumpScale: 1.2, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
-    yard(0.012, 0.09, 0.033, -0.02, lmat4({ map: rep(TX_ASPH, 0.15, 1), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1 }));
-    yard(0.1, 0.05, -0.005, -0.035, lmat4({ map: rep(TX_CONC, 1.2, 0.6), normalMap: rep(TX_CONC_N, 1.2, 0.6), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 }));
-    for (let k = 0; k < 6; k++) pt(g, new THREE.PlaneGeometry(0.0006, 0.009), lmat4({ color: '#f0f0ea', roughness: 0.6 }), -0.066 + k * 0.0102, y0 + 0.0007, 0.062, -Math.PI / 2).castShadow = false;
-    // machine hall (long, white, dark roof with skylights)
-    pt(g, BX(0.088, 0.03, 0.036), wh, 0.006, y0 + 0.015, -0.04); pt(g, BX(0.09, 0.0025, 0.038), roof, 0.006, y0 + 0.031, -0.04);
-    for (let k = 0; k < 6; k++) pt(g, BX(0.008, 0.002, 0.03), MM('#cfd8de', 0.2, { metalness: 0.3 }), -0.03 + k * 0.014, y0 + 0.0332, -0.04);
-    band(0.006, y0 + 0.022, -0.04, 0.088, 0.036);
-    // tower building (left, tall)
-    pt(g, BX(0.03, 0.06, 0.03), wh, -0.05, y0 + 0.03, -0.045); pt(g, BX(0.031, 0.002, 0.031), roof, -0.05, y0 + 0.061, -0.045);
-    for (const y of [0.018, 0.032, 0.046]) band(-0.05, y0 + y, -0.045, 0.03, 0.03);
-    // shed roofs (sawtooth warehouse, front left)
-    pt(g, BX(0.05, 0.018, 0.042), MM('#e6e8e6', 0.55), -0.045, y0 + 0.009, 0.006);
-    for (let k = 0; k < 4; k++) { const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.0105, 0), new THREE.Vector2(0, 0.008)]); pt(g, new THREE.ExtrudeGeometry(sh, { depth: 0.042, bevelEnabled: false }), roof, -0.07 + k * 0.0125, y0 + 0.018, -0.015); }
-    // silos and the pipe bridge
-    const steel = MM('#c8ccd0', 0.22, { metalness: 0.95, envMapIntensity: 1.3 });
-    for (const x of [0.03, 0.045]) { pt(g, CY(0.007, 0.007, 0.032, 24), steel, x, y0 + 0.028, -0.006); pt(g, new THREE.ConeGeometry(0.007, 0.007, 24), steel, x, y0 + 0.0475, -0.006); pt(g, new THREE.ConeGeometry(0.007, 0.008, 24), steel, x, y0 + 0.008, -0.006, Math.PI); for (const s of [-1, 1]) pt(g, CY(0.0006, 0.0006, 0.014, 6), MM('#7c8186', 0.4, { metalness: 0.8 }), x + s * 0.005, y0 + 0.007, -0.006); }
-    pt(g, BX(0.0035, 0.0035, 0.035), MM('#d5d8da', 0.4, { metalness: 0.5 }), 0.038, y0 + 0.034, -0.026);
-    // chimney with steam
-    pt(g, CY(0.0032, 0.0042, 0.1, 20), MM('#e9ebea', 0.5), 0.062, y0 + 0.05, -0.052); pt(g, CY(0.0034, 0.0034, 0.006, 20), MM('#8b8f92', 0.5), 0.062, y0 + 0.097, -0.052);
+  () => { // 5 new hygiene paper: the tissue mill (AI model) – paper machine hall, warehouse with loading docks, silos, chimney, trees, car park, pallets of finished packs; live steam from the chimney
+    const g = new THREE.Group(), turn = fitMini(MILL_AI, MINI_W), t = turn.children[0], k = t.scale.x; g.add(turn);
+    const P = (bx, by, bz) => new V3(bx, bz, -by).multiplyScalar(k).add(t.position);
     const puffT = texN(128, 128, (c, w, h) => { const rg = c.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); rg.addColorStop(0, 'rgba(255,255,255,0.85)'); rg.addColorStop(0.5, 'rgba(250,250,250,0.4)'); rg.addColorStop(1, 'rgba(250,250,250,0)'); c.fillStyle = rg; c.fillRect(0, 0, w, h); });
-    const puffs = [0, 1, 2, 3, 4].map((k) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, transparent: true, depthWrite: false, opacity: 0.8 })); sp.position.set(0.062, y0 + 0.105, -0.052); g.add(sp); return sp; });
-    gsap.ticker.add(() => { const t = performance.now() / 1000; puffs.forEach((sp, k) => { const f = (t * 0.25 + k / 5) % 1; sp.position.set(0.062 + f * 0.02, y0 + 0.104 + f * 0.045, -0.052 + f * 0.004); sp.scale.setScalar(0.008 + f * 0.026); sp.material.opacity = 0.75 * Math.sin(f * Math.PI); }); });
-    // office (front right)
-    pt(g, BX(0.036, 0.024, 0.024), wh, 0.05, y0 + 0.012, 0.016); pt(g, BX(0.037, 0.002, 0.025), roof, 0.05, y0 + 0.025, 0.016);
-    for (const y of [0.007, 0.0145, 0.022]) band(0.05, y0 + y - 0.001, 0.016, 0.036, 0.024);
-    // trees around the site, partly in autumn colours as in the photo
-    const r = seeded(41), leafC = ['#3f6a2e', '#557d32', '#6f8a33', '#a57a2a', '#c4893a', '#4e7330'];
-    const treeAt = [[-0.068, 0.05], [-0.06, 0.064], [-0.072, -0.068], [-0.02, -0.068], [0.002, -0.07], [0.068, -0.068], [0.07, -0.02], [0.068, 0.045], [0.06, 0.068], [-0.03, 0.034], [0.022, 0.03], [-0.008, -0.016], [0.07, 0.006], [0.02, -0.066]];
-    for (const [x, z] of treeAt) { const s = 0.006 + r() * 0.004, lm = lmat4({ color: leafC[Math.floor(r() * leafC.length)], roughness: 0.9, flatShading: true }); pt(g, CY(0.0008, 0.001, s, 6), MM('#5a4330', 0.8), x, y0 + s / 2, z); for (let q = 0; q < 4; q++) pt(g, crumple(s * (0.55 + r() * 0.3), q + Math.round(x * 999)), lm, x + (r() - 0.5) * s * 0.9, y0 + s * (1.2 + r() * 0.7), z + (r() - 0.5) * s * 0.9); }
-    // parked cars
-    const carC = ['#e9e9e9', '#2b2d30', '#8b97a3', '#b4342c', '#2e5aa6', '#d9d9d5', '#575b60'];
-    for (let k = 0; k < 6; k++) { const x = -0.068 + k * 0.0102; pt(g, RB(0.0045, 0.003, 0.008, 0.0012, 2), MM(carC[k % carC.length], 0.3, { envMapIntensity: 1.2 }), x + 0.002, y0 + 0.0016, 0.062); pt(g, RB(0.0038, 0.0018, 0.0045, 0.0008, 2), win, x + 0.002, y0 + 0.0037, 0.0615); }
-    // pallets of finished hygiene paper in front, one on a forklift
-    const pack = texN(128, 128, (c, w, h) => { c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, w, h); c.fillStyle = PINK; c.fillRect(0, h * 0.58, w, h * 0.16); c.fillStyle = 'rgba(0,0,0,0.06)'; c.fillRect(0, 0, 3, h); });
-    const packM = lmat4({ map: pack, roughness: 0.6 }), wood = MM('#c19763', 0.9), film = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.15, transparent: true, opacity: 0.22, envMap: roomEnv4, envMapIntensity: 1.5, depthWrite: false });
-    const pallet = (x, z, ry, parent = g, yb = y0) => { const p = new THREE.Group(); p.position.set(x, yb, z); p.rotation.y = ry; parent.add(p);
-      for (const sx of [-1, 0, 1]) pt(p, BX(0.0028, 0.002, 0.016), wood, sx * 0.0085, 0.001, 0); pt(p, BX(0.02, 0.0012, 0.016), wood, 0, 0.0026, 0);
-      for (let a = 0; a < 3; a++) for (let b = 0; b < 2; b++) for (let c2 = 0; c2 < 3; c2++) pt(p, BX(0.0062, 0.0052, 0.0074), packM, -0.0066 + a * 0.0066, 0.0059 + c2 * 0.0054, -0.0038 + b * 0.0077);
-      const f = pt(p, BX(0.0206, 0.017, 0.0162), film, 0, 0.0115, 0); f.castShadow = false; return p; };
-    pallet(-0.012, 0.045, 0.1); pallet(0.012, 0.046, -0.05); pallet(0.0, 0.066, 0.0);
-    const FL = new THREE.Group(); FL.position.set(0.04, y0, 0.054); FL.rotation.y = -0.5; g.add(FL); // forklift
-    pt(FL, RB(0.012, 0.008, 0.009, 0.0015), MM('#f39a1a', 0.4), 0.004, 0.0065, 0); pt(FL, RB(0.006, 0.0025, 0.009, 0.001), MM('#2a2c2f', 0.5), 0.007, 0.012, 0);
-    for (const s of [-1, 1]) { pt(FL, BX(0.0008, 0.016, 0.0008), MM('#2a2c2f', 0.4), 0.0085, 0.017, s * 0.0038); pt(FL, BX(0.0008, 0.024, 0.001), MM('#3b3d40', 0.4, { metalness: 0.6 }), -0.003, 0.012, s * 0.003); for (const x of [0, 0.009]) pt(FL, CY(0.0024, 0.0024, 0.002, 12), MM('#141517', 0.8), x, 0.0024, s * 0.0052, Math.PI / 2); }
-    pt(FL, BX(0.0012, 0.0012, 0.009), MM('#2a2c2f', 0.4), 0.0085, 0.025, 0);
-    pallet(-0.013, 0, 0, FL, 0.004);
-    return g;
+    const top = P(MILL_STACK[0], MILL_STACK[1], MILL_STACK[2]), sc = k / 0.19; // steam sized to the model
+    const puffs = [0, 1, 2, 3, 4, 5].map(() => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffT, transparent: true, depthWrite: false, opacity: 0.8 })); sp.position.copy(top); g.add(sp); return sp; });
+    gsap.ticker.add(() => { const tt = performance.now() / 1000; puffs.forEach((sp, i) => { const f = (tt * 0.22 + i / 6) % 1; sp.position.set(top.x + f * 0.02 * sc, top.y + 0.002 + f * 0.05 * sc, top.z + f * 0.004 * sc); sp.scale.setScalar((0.008 + f * 0.03) * sc); sp.material.opacity = 0.7 * Math.sin(f * Math.PI); }); });
+    return enlarge(g, 1.6);
   },
 ];
 const MINI_SCALE = 1.0;
