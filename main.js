@@ -3741,7 +3741,12 @@ async function aiModel(url) {
     if (m.map) m.map.anisotropy = 8; o.castShadow = !mir; o.receiveShadow = !dec; });
   return root;
 }
-const [TRUCK_AI, WASH_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb')]);
+const [TRUCK_AI, WASH_AI, BIN_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
+const tiles4 = (src, tint, alpha, grout, gw) => { // 4 x 4 tiles drawn over a photo texture (keeps its natural variation), joints on the edges so it repeats seamlessly
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.drawImage(src.image, 0, 0, 1024, 1024);
+  x.globalAlpha = alpha; x.fillStyle = tint; x.fillRect(0, 0, 1024, 1024); x.globalAlpha = 1; x.fillStyle = grout;
+  for (let i = 0; i <= 4; i++) { x.fillRect(i * 256 - gw / 2, 0, gw, 1024); x.fillRect(0, i * 256 - gw / 2, 1024, gw); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
 const fitMini = (src, size, yaw = 0) => { // scaled so its larger footprint side is `size`, standing on y = 0 of a turn group
   const t = src.clone(true), turn = new THREE.Group(); turn.rotation.y = yaw; turn.add(t); const b = new THREE.Box3().setFromObject(t), sz = b.getSize(new V3()), k = size / Math.max(sz.x, sz.z), c = b.getCenter(new V3());
   t.scale.setScalar(k); t.position.set(-c.x * k, -b.min.y * k, -c.z * k); return turn; };
@@ -3754,11 +3759,18 @@ const MINI_BUILD = [
       o.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(o); o.scale.multiplyScalar(h * k / (b.max.y - b.min.y)); o.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(o);
       const c = b.getCenter(new V3()); o.position.x += P(wall, 0, 0).x - b.min.x; o.position.z += at.z - c.z; o.position.y += floor ? at.y - b.min.y : P(0, 0, top).y - b.max.y; g.add(o); return o; };
     const WALL = -0.1727 + 0.002, FLOOR = 0.0467;
+    // clean walls and floor over the AI surfaces (they still carried marks of the removed objects): large tiles made from the stone photo with real joints – white glazed on the walls, grey stone on the floor
+    const fx0 = -0.1727, fx1 = 0.412, fy0 = -0.367, fy1 = 0.1505, top = 0.84;
+    const surf = (cx, cy, cz, w, h, ry, rx, tex, tile, o) => { const m = pt(g, new THREE.PlaneGeometry(w * k, h * k), lmat4({ map: tex, bumpMap: tex, ...o }), 0, 0, 0, rx, ry); m.position.copy(P(cx, cy, cz)); m.castShadow = false; m.receiveShadow = true;
+      tex.repeat.set(w / (4 * tile[0]), h / (4 * tile[1])); return m; };
+    surf((fx0 + fx1) / 2, (fy0 + fy1) / 2, FLOOR + 0.0012, fx1 - fx0, fy1 - fy0, 0, -Math.PI / 2, tiles4(TX_CONC, '#d9d8d4', 0.55, '#8d8c88', 5), [0.2, 0.2], { roughness: 0.45, bumpScale: 0.6, envMapIntensity: 0.6 });
+    surf(fx0 + 0.0012, (fy0 + fy1) / 2, (FLOOR + top) / 2, fy1 - fy0, top - FLOOR, Math.PI / 2, 0, tiles4(TX_CONC, '#f6f6f3', 0.9, '#b3b6b4', 6), [0.105, 0.105], { roughness: 0.14, bumpScale: 0.4, envMapIntensity: 1 });
+    surf((fx0 + fx1) / 2, 0.1500, (FLOOR + top) / 2, fx1 - fx0, top - FLOOR, 0, 0, tiles4(TX_CONC, '#f6f6f3', 0.9, '#b3b6b4', 6), [0.105, 0.105], { roughness: 0.14, bumpScale: 0.4, envMapIntensity: 1 });
     // the Satino products: HYGINITY towel dispenser with a towel, the soap dispenser beside it, the black Satino bin below
     const HYm = hyginity('R2'); HYm.g.rotation.y = Math.PI / 2; place(HYm.g, 0.235, P(0, -0.234, 0), { wall: WALL, top: 0.62 });
     hySheet(0.2, 0.06, HYm.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, 0.13, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnv4 }));
     const SO = hyginity('SOAP'); SO.g.rotation.y = Math.PI / 2; place(SO.g, 0.12, P(0, -0.088, 0), { wall: WALL, top: 0.535 });
-    const bin = satinoBin(1); bin.rotation.y = Math.PI / 2; place(bin, 0.285, P(0, -0.236, FLOOR), { wall: WALL + 0.004, floor: true });
+    const bin = BIN_AI.clone(true); bin.rotation.y = Math.PI / 2; place(bin, 0.285, P(0, -0.236, FLOOR), { wall: WALL + 0.004, floor: true });
     for (const o of [HYm.g, SO.g, bin]) o.traverse((m) => { if (m.isMesh) { m.castShadow = true; if (m.material.envMap) m.material.envMap = roomEnv4; } });
     return g;
   },
