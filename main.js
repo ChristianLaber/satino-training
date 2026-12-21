@@ -3716,8 +3716,20 @@ async function loadMini(name) {
   });
   return gl.scene;
 }
-const MINI_GLB = { truck: await loadMini('mini_truck') };
 const MINI_SC = 0.017; // real metres -> miniature (plinth 8.82 m -> 0.15 m)
+// photoreal miniatures: rendered in Blender (Cycles) as images – one for the map view (43.5 deg), 72 for turning in the close look (25 deg, 5 deg steps)
+async function photoMini(name, { ortho, targetZ, floorZ }) {
+  const ld = (f) => texLoader.loadAsync(`models/${name}_tt/${f}.webp`).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+  const mapT = await ld('map'); const frames = new Array(72).fill(null); let loading = null;
+  const loadFrames = () => loading || (loading = Promise.all(frames.map((_, i) => ld('t' + String(i).padStart(2, '0')).then((t) => { frames[i] = t; }))));
+  const g = new THREE.Group(), sz = ortho * MINI_SC;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: mapT, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+  sp.scale.set(sz, sz, 1); sp.position.y = (targetZ - floorZ) * MINI_SC; sp.renderOrder = 6; g.add(sp);
+  const proxy = new THREE.Mesh(new THREE.BoxGeometry(MINI_W, 0.07, MINI_W), new THREE.MeshBasicMaterial({ visible: false })); proxy.position.y = 0.035; g.add(proxy);
+  g.userData.photo = { sp, mapT, frames, loadFrames, show: (i) => { if (i === 'map') sp.material.map = mapT; else { const t = frames[((i % 72) + 72) % 72]; if (t) sp.material.map = t; } }, proxy };
+  return g;
+}
+const MINI_PHOTO = { truck: await photoMini('mini_truck', { ortho: 13.2, targetZ: 1.4, floorZ: -0.762 }) };
 const bakedMini = (root, cx) => { const g = new THREE.Group(); root.scale.setScalar(MINI_SC); root.position.set(-cx * MINI_SC, 0.701 * MINI_SC, 0); g.add(root); return g; };
 const MINI_BUILD = [
   () => { // 1 the washroom: tiled corner, vanity with a basin and tap, mirror, the HYGINITY dispenser, a soap dispenser and the Satino bin
@@ -3880,7 +3892,7 @@ const MINI_BUILD = [
     for (let k = 0; k < 6; k++) { const x = (r() - 0.5) * (Lt - 0.04), z = (r() - 0.5) * (W - 0.02); pt(S, crumple(0.0022 + r() * 0.0012, 90 + k), towelM, x, Hh * 0.76 + heap(x, z) * 0.012 + 0.004, z, r() * 3, r() * 3, r() * 3); }
     return g;
   },
-  () => bakedMini(MINI_GLB.truck, 4.05), // 4 transport to WEPA: the truck from the photo, built in Blender (mini_truck_build.py), light baked
+  () => MINI_PHOTO.truck, // 4 transport to WEPA: the truck from the photo, built in Blender (tools/mini_truck_build.py) and rendered photoreal (tools/mini_photo.py)
   () => { // 5 new hygiene paper: the paper mill from the aerial photo – halls, tower, silos, chimney with steam, trees, parking, pallets of finished packs
     const g = new THREE.Group();
     plinth(g, lmat4({ map: rep(TX_GRASS, 1.3, 1.3), bumpMap: rep(TX_GRASS, 1.3, 1.3), bumpScale: 1.2, roughness: 0.95, envMapIntensity: 0.4 }));
@@ -3942,9 +3954,9 @@ const MINIS = (() => {
   return MINI_BUILD.map((build, k) => {
     const g = finishMini(build()); const s = order.indexOf(k), a = -2.22 + s * 0.255, R = 0.96, home = new V3(MAP_O.x + R * Math.cos(a), MAP_O.y, MAP_O.z - R * Math.sin(a));
     g.position.copy(home); g.scale.setScalar(MINI_SCALE); LIVE4.add(g);
-    const meshes = []; g.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    const meshes = []; if (g.userData.photo) meshes.push(g.userData.photo.proxy); else g.traverse((o) => { if (o.isMesh) meshes.push(o); });
     // a soft contact shadow under the plinth
-    const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0.7 })); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.0006; g.add(cs);
+    const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0.7 })); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.0006; if (!g.userData.photo) g.add(cs);
     return { g, home, meshes, k };
   });
 })();
@@ -3974,20 +3986,22 @@ async function loopEnter(fly, review = false) {
   const hitOne = (M) => ray.intersectObjects(M.meshes, false).length > 0;
   const inspect = async (M) => { // close look: the figure rises, grows and can be turned freely; "Back" returns to the map
     LP.insp = M; busy = true; tip.style.display = 'none'; feedback(null); idleSlots();
-    gsap.to(M.g.position, { y: M.home.y + 0.08, duration: 0.6, ease: 'power2.out' }); gsap.to(M.g.scale, { x: 1.6, y: 1.6, z: 1.6, duration: 0.6, ease: 'power2.out' });
-    const c = LIVE4.localToWorld(M.home.clone().add(new V3(0, 0.08 + 0.07, 0)));
-    await flyTo({ target: c, dir: new V3(0, 0.5, 1).normalize(), up: UP, dist: 24, fov: fovFor(0.44) }, 1.0); // from the side, a little above: the figure reads like a real object if (station !== 'maptable') return;
+    const ph = M.g.userData.photo;
+    if (ph) { ph.loadFrames().then(() => { if (LP.insp === M) ph.show(LP.frame = 0); }); gsap.to(M.g.position, { y: M.home.y + 0.06, duration: 0.6, ease: 'power2.out' }); }
+    else { gsap.to(M.g.position, { y: M.home.y + 0.08, duration: 0.6, ease: 'power2.out' }); gsap.to(M.g.scale, { x: 1.6, y: 1.6, z: 1.6, duration: 0.6, ease: 'power2.out' }); }
+    const c = LIVE4.localToWorld(M.home.clone().add(new V3(0, ph ? 0.06 + ph.sp.position.y : 0.15, 0)));
+    await flyTo({ target: c, dir: ph ? new V3(0, Math.tan(25 * Math.PI / 180), 1).normalize() : new V3(0, 0.5, 1).normalize(), up: UP, dist: 24, fov: fovFor(ph ? 0.34 : 0.44) }, 1.0); // from the side, a little above if (station !== 'maptable') return;
     hint(T.M4_LOOP_Q, T.M4_LOOP_INSPECT); actions([{ label: T.M4_LOOP_BACK, onClick: uninspect }]); busy = false;
   };
   const uninspect = async () => {
     const M = LP.insp; if (!M) return; actions([]); busy = true; LP.rot = null;
-    gsap.to(M.g.rotation, { x: 0, y: 0, z: 0, duration: 0.6 }); gsap.to(M.g.scale, { x: 1, y: 1, z: 1, duration: 0.6 }); gsap.to(M.g.position, { y: M.home.y, duration: 0.6 });
+    gsap.to(M.g.rotation, { x: 0, y: 0, z: 0, duration: 0.6 }); gsap.to(M.g.scale, { x: 1, y: 1, z: 1, duration: 0.6 }); gsap.to(M.g.position, { y: M.home.y, duration: 0.6 }); if (M.g.userData.photo) M.g.userData.photo.show('map');
     await flyTo(mapView(), 1.0); LP.insp = null; if (station !== 'maptable') return;
     hint(T.M4_LOOP_Q, T.M4_LOOP_HINT); if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]); busy = false;
   };
   const down = (e) => {
     if (busy || LP.drag || station !== 'maptable') return; setNdc(e);
-    if (LP.insp) { if (hitOne(LP.insp)) { e.preventDefault(); downAt = null; LP.rot = { x: e.clientX, y: e.clientY, ry: LP.insp.g.rotation.y, rx: LP.insp.g.rotation.x }; cvs.style.cursor = 'grabbing'; } return; }
+    if (LP.insp) { if (hitOne(LP.insp)) { e.preventDefault(); downAt = null; LP.rot = { x: e.clientX, y: e.clientY, ry: LP.insp.g.rotation.y, rx: LP.insp.g.rotation.x, f: LP.frame || 0 }; cvs.style.cursor = 'grabbing'; } return; }
     const M = miniAt(); if (!M) return;
     e.preventDefault(); downAt = null; press = { M, x: e.clientX, y: e.clientY }; // no click for the room
   };
@@ -4001,7 +4015,7 @@ async function loopEnter(fly, review = false) {
   };
   const move = (e) => {
     setNdc(e);
-    if (LP.rot) { const M = LP.insp; M.g.rotation.y = LP.rot.ry + (e.clientX - LP.rot.x) * 0.012; M.g.rotation.x = THREE.MathUtils.clamp(LP.rot.rx + (e.clientY - LP.rot.y) * 0.006, -0.35, 0.8); return; }
+    if (LP.rot) { const M = LP.insp, ph = M.g.userData.photo; if (ph) { LP.frame = LP.rot.f + Math.round((e.clientX - LP.rot.x) / 9); ph.show(LP.frame); return; } M.g.rotation.y = LP.rot.ry + (e.clientX - LP.rot.x) * 0.012; M.g.rotation.x = THREE.MathUtils.clamp(LP.rot.rx + (e.clientY - LP.rot.y) * 0.006, -0.35, 0.8); return; }
     if (LP.insp) { if (!busy) cvs.style.cursor = hitOne(LP.insp) ? 'grab' : 'default'; return; }
     if (press && !LP.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) startDrag(press.M);
     if (!LP.drag) { if (!busy && mode === 'close') { const M = miniAt(); cvs.style.cursor = M ? 'grab' : 'default'; if (M) showTip(M.k, M.g.position.clone().add(new V3(0, 0.15, 0))); else tip.style.display = 'none'; } return; }
@@ -4009,7 +4023,7 @@ async function loopEnter(fly, review = false) {
     const q = LIVE4.worldToLocal(hit.clone()).add(off), dx = q.x - MAP_O.x, dz = q.z - MAP_O.z, d = Math.hypot(dx, dz), lim = 1.02;
     if (d > lim) { q.x = MAP_O.x + dx / d * lim; q.z = MAP_O.z + dz / d * lim; }
     const vx = q.x - M.g.position.x, vz = q.z - M.g.position.z;
-    M.g.position.x = q.x; M.g.position.z = q.z; M.g.rotation.z = THREE.MathUtils.clamp(-vx * 6, -0.25, 0.25); M.g.rotation.x = THREE.MathUtils.clamp(vz * 6, -0.25, 0.25);
+    M.g.position.x = q.x; M.g.position.z = q.z; if (!M.g.userData.photo) { M.g.rotation.z = THREE.MathUtils.clamp(-vx * 6, -0.25, 0.25); M.g.rotation.x = THREE.MathUtils.clamp(vz * 6, -0.25, 0.25); }
     idleSlots(slotNear(M.g.position)); cvs.style.cursor = 'grabbing'; showTip(M.k, M.g.position.clone().add(new V3(0, 0.16, 0)));
   };
   const goHome = (M, dur = 0.55) => new Promise((res) => { gsap.to(M.g.rotation, { x: 0, z: 0, y: 0, duration: 0.3 }); gsap.timeline({ onComplete: res }).to(M.g.position, { x: M.home.x, z: M.home.z, y: M.home.y + 0.04, duration: dur, ease: 'power2.inOut' }).to(M.g.position, { y: M.home.y, duration: 0.18, ease: 'power2.in' }); });
