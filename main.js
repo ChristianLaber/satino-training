@@ -4005,7 +4005,7 @@ async function loopEnter(fly, review = false) {
   let press = null;
   const hitOne = (M) => ray.intersectObjects(M.meshes, false).length > 0;
   const inspect = async (M) => { // close look: the figure rises, grows and can be turned freely; "Back" returns to the map
-    LP.insp = M; busy = true; tip.style.display = 'none'; feedback(null); idleSlots();
+    LP.insp = M; LP.yaw = 0; LP.tilt = 0; busy = true; tip.style.display = 'none'; feedback(null); idleSlots();
     const ph = M.g.userData.photo;
     if (ph) { ph.loadFrames().then(() => { if (LP.insp === M) ph.show(LP.frame = 0); }); gsap.to(M.g.position, { y: M.home.y + 0.06, duration: 0.6, ease: 'power2.out' }); }
     else { gsap.to(M.g.position, { y: M.home.y + 0.08, duration: 0.6, ease: 'power2.out' }); gsap.to(M.g.scale, { x: 1.6, y: 1.6, z: 1.6, duration: 0.6, ease: 'power2.out' }); }
@@ -4021,7 +4021,7 @@ async function loopEnter(fly, review = false) {
   };
   const down = (e) => {
     if (busy || LP.drag || station !== 'maptable') return; setNdc(e);
-    if (LP.insp) { if (hitOne(LP.insp)) { e.preventDefault(); downAt = null; LP.rot = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, f: LP.frame || 0 }; cvs.style.cursor = 'grabbing'; } return; }
+    if (LP.insp) { if (hitOne(LP.insp)) { e.preventDefault(); downAt = null; LP.rot = { x: e.clientX, y: e.clientY, yaw: LP.yaw || 0, tilt: LP.tilt || 0, f: LP.frame || 0 }; cvs.style.cursor = 'grabbing'; } return; }
     const M = miniAt(); if (!M) return;
     e.preventDefault(); downAt = null; press = { M, x: e.clientX, y: e.clientY }; // no click for the room
   };
@@ -4035,9 +4035,9 @@ async function loopEnter(fly, review = false) {
   };
   const move = (e) => {
     setNdc(e);
-    if (LP.rot) { const M = LP.insp, ph = M.g.userData.photo; if (ph) { LP.frame = LP.rot.f + Math.round((e.clientX - LP.rot.x) / 9); ph.show(LP.frame); return; } const sp = M.g.userData.spin, dx = e.clientX - LP.rot.lx, dy = e.clientY - LP.rot.ly; LP.rot.lx = e.clientX; LP.rot.ly = e.clientY; // trackball: sideways turns about the vertical, up and down tips it towards the viewer – every side can be seen
-      SPQ.setFromAxisAngle(UP, dx * 0.011); sp.quaternion.premultiply(SPQ);
-      M.g.getWorldQuaternion(SPW).invert(); SPA.set(1, 0, 0).applyQuaternion(camera.quaternion).applyQuaternion(SPW).normalize(); SPQ.setFromAxisAngle(SPA, dy * 0.011); sp.quaternion.premultiply(SPQ); return; }
+    if (LP.rot) { const M = LP.insp, ph = M.g.userData.photo; if (ph) { LP.frame = LP.rot.f + Math.round((e.clientX - LP.rot.x) / 9); ph.show(LP.frame); return; } const sp = M.g.userData.spin; LP.yaw = LP.rot.yaw + (e.clientX - LP.rot.x) * 0.011; LP.tilt = THREE.MathUtils.clamp(LP.rot.tilt + (e.clientY - LP.rot.y) * 0.007, 0, 1.15); // turntable: round and round sideways, tipped towards the viewer only as far as the top view
+      M.g.getWorldQuaternion(SPW).invert(); SPA.set(1, 0, 0).applyQuaternion(camera.quaternion).applyQuaternion(SPW); SPA.y = 0; SPA.normalize();
+      sp.quaternion.setFromAxisAngle(SPA, LP.tilt).multiply(SPQ.setFromAxisAngle(UP, LP.yaw)); return; }
     if (LP.insp) { if (!busy) cvs.style.cursor = hitOne(LP.insp) ? 'grab' : 'default'; return; }
     if (press && !LP.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) startDrag(press.M);
     if (!LP.drag) { if (!busy && mode === 'close') { const M = miniAt(); cvs.style.cursor = M ? 'grab' : 'default'; if (M) showTip(M.k, M.g.position.clone().add(new V3(0, 0.15, 0))); else tip.style.display = 'none'; } return; }
