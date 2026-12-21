@@ -3741,7 +3741,7 @@ async function aiModel(url) {
     if (m.map) m.map.anisotropy = 8; o.castShadow = !mir; o.receiveShadow = !dec; });
   return root;
 }
-const [TRUCK_AI, WASH_AI, BIN_AI, HALL_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb'), aiModel('models/mini_hall_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
+const [TRUCK_AI, WASH_AI, BIN_AI, HALL_AI, YARD_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb'), aiModel('models/mini_hall_ai.glb'), aiModel('models/mini_yard_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
 const tiles4 = (src, tint, alpha, grout, gw) => { // 4 x 4 tiles drawn over a photo texture (keeps its natural variation), joints on the edges so it repeats seamlessly
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.drawImage(src.image, 0, 0, 1024, 1024);
   x.globalAlpha = alpha; x.fillStyle = tint; x.fillRect(0, 0, 1024, 1024); x.globalAlpha = 1; x.fillStyle = grout;
@@ -3783,99 +3783,15 @@ const MINI_BUILD = [
     }
     return g;
   },
-  () => { // 3 collection in the backyard: worn asphalt, brick wall with door, window, lamp and downpipe, the light blue skip (no logo) full of paper and board, a paper bin
-    const g = new THREE.Group(); pt(g, RB(MINI_W, MINI_G, MINI_W, 0.004, 3), MM('#202226', 0.45, { envMapIntensity: 1 }), 0, MINI_G / 2, 0);
-    const y0 = MINI_G, half = MINI_W / 2 - 0.003;
-    const asph = rep(TX_ASPH, 1.4, 1.4), asphR = rep(TX_ASPH_R, 1.4, 1.4);
-    const gr = pt(g, new THREE.PlaneGeometry(MINI_W - 0.004, MINI_W - 0.004), lmat4({ map: asph, roughnessMap: asphR, bumpMap: asph, bumpScale: 1.4, roughness: 1, envMapIntensity: 0.5 }), 0, y0 + 0.0002, 0, -Math.PI / 2); gr.castShadow = false;
-    const decal = (w, d, x, z, draw, ry = 0, op = 1) => { const m = pt(g, new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: texN(256, 256, draw), transparent: true, depthWrite: false, roughness: 0.9, opacity: op, envMap: roomEnv4, envMapIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }), x, y0 + 0.0004, z, -Math.PI / 2, 0, ry); m.castShadow = false; return m; };
-    decal(0.05, 0.035, 0.04, 0.045, (c, w, h) => { c.fillStyle = 'rgba(30,30,32,0.75)'; c.beginPath(); c.moveTo(20, 30); c.lineTo(236, 18); c.lineTo(244, 230); c.lineTo(14, 238); c.fill(); c.strokeStyle = 'rgba(20,20,20,0.9)'; c.lineWidth = 5; c.stroke(); grain(c, w, h, 0.2, 0.7, 3); }, 0.05, 0.45); // repaired patch
-    decal(0.03, 0.022, -0.05, 0.05, (c, w, h) => { const rg = c.createRadialGradient(128, 128, 10, 128, 128, 120); rg.addColorStop(0, 'rgba(20,18,16,0.55)'); rg.addColorStop(1, 'rgba(20,18,16,0)'); c.fillStyle = rg; c.fillRect(0, 0, w, h); }); // oil stain
-    decal(0.09, 0.006, -0.01, 0.06, (c, w, h) => { c.strokeStyle = 'rgba(12,12,12,0.8)'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 140); for (let x = 0; x < w; x += 16) c.lineTo(x, 128 + Math.sin(x * 0.13) * 40 + (x % 48 ? 0 : 20)); c.stroke(); }, 0.25); // crack
-    decal(0.13, 0.11, -0.004, 0.012, (c, w, h) => { const lg = c.createRadialGradient(128, 128, 30, 128, 128, 128); lg.addColorStop(0, 'rgba(0,0,0,0.55)'); lg.addColorStop(0.7, 'rgba(0,0,0,0.25)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = lg; c.fillRect(0, 0, w, h); }, -0.2); // contact shadow of the skip
-    // drain with grate
-    pt(g, RB(0.016, 0.0012, 0.016, 0.0005, 2), weathered('#9b9890', { r: 0.8, dirt: 0.3 }), 0.055, y0 + 0.0006, 0.06);
-    const grate = texN(128, 128, (c, w, h) => { c.fillStyle = '#121212'; c.fillRect(0, 0, w, h); c.fillStyle = '#4a4641'; for (let x = 6; x < w; x += 14) c.fillRect(x, 6, 7, h - 12); c.strokeStyle = '#4a4641'; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6); });
-    pt(g, BX(0.012, 0.0004, 0.012), lmat4({ map: grate, roughness: 0.6, metalness: 0.6 }), 0.055, y0 + 0.0013, 0.06);
-    // concrete strip along the wall with a few weeds
-    pt(g, RB(MINI_W - 0.006, 0.003, 0.012, 0.0008, 2), weathered('#a5a29a', { r: 0.9, dirt: 0.6, dirtH: 0.004, mott: 0.35, scale: 60 }), 0, y0 + 0.0015, -half + 0.014);
-    const weedM = lmat4({ color: '#5f7a35', roughness: 0.85, side: THREE.DoubleSide });
-    const r = seeded(23); for (const [x, s] of [[-0.05, 1], [-0.012, 0.7], [0.026, 0.8], [0.066, 1.1]]) for (let k = 0; k < 6; k++) { const bl = pt(g, new THREE.PlaneGeometry(0.0012, 0.008 * s * (0.6 + r() * 0.6)), weedM, x + (r() - 0.5) * 0.006, y0 + 0.006 * s, -half + 0.0085 + r() * 0.004, (r() - 0.5) * 0.6, r() * 3, (r() - 0.5) * 0.7); bl.castShadow = false; }
-    // brick wall
-    const bD = rep(TX_BRICK, 1.6, 1.0), bN = rep(TX_BRICK_N, 1.6, 1.0), bR = rep(TX_BRICK_R, 1.6, 1.0);
-    pt(g, BX(MINI_W - 0.006, 0.09, 0.008), lmat4({ map: bD, normalMap: bN, normalScale: new THREE.Vector2(1.2, 1.2), roughnessMap: bR, roughness: 1, envMapIntensity: 0.4 }), 0, y0 + 0.045, -half + 0.004);
-    pt(g, RB(MINI_W - 0.002, 0.004, 0.012, 0.0008, 2), weathered('#b2aea6', { r: 0.85, dirt: 0.2, mott: 0.4, scale: 50 }), 0, y0 + 0.092, -half + 0.004);
-    const steel = weathered('#59626c', { r: 0.45, m: 0.55, wear: 0.45, wearC: '#7b6a58', dirt: 0.7, dirtH: 0.02, scale: 50 });
-    pt(g, RB(0.03, 0.054, 0.002, 0.0006, 2), MM('#3a3f45', 0.5, { metalness: 0.5 }), 0.045, y0 + 0.027, -half + 0.0085); // door frame
-    pt(g, RB(0.026, 0.051, 0.0025, 0.0006, 2), steel, 0.045, y0 + 0.0255, -half + 0.0095); // door leaf
-    pt(g, BX(0.0045, 0.0012, 0.003), MM('#c8ccd0', 0.2, { metalness: 1 }), 0.037, y0 + 0.026, -half + 0.0118);
-    pt(g, new THREE.PlaneGeometry(0.009, 0.006), lmat4({ map: texN(128, 86, (c, w, h) => { c.fillStyle = '#f2f2ee'; c.fillRect(0, 0, w, h); c.fillStyle = '#1f7a3a'; c.fillRect(6, 6, w - 12, h - 12); c.fillStyle = '#fff'; c.font = '700 26px Arial'; c.fillText('EXIT', 26, 54); }), roughness: 0.5 }), 0.045, y0 + 0.046, -half + 0.011);
-    pt(g, RB(0.022, 0.018, 0.003, 0.0006, 2), MM('#e6e4df', 0.5), -0.03, y0 + 0.066, -half + 0.008); // window frame
-    pt(g, BX(0.018, 0.014, 0.001), new THREE.MeshPhysicalMaterial({ color: '#28323b', roughness: 0.04, metalness: 0.1, clearcoat: 1, envMap: roomEnv4, envMapIntensity: 1.7 }), -0.03, y0 + 0.066, -half + 0.0097);
-    pt(g, BX(0.0008, 0.014, 0.0012), MM('#e6e4df', 0.5), -0.03, y0 + 0.066, -half + 0.0101);
-    pt(g, RB(0.025, 0.0025, 0.0055, 0.0006, 2), weathered('#b5b1aa', { r: 0.8, dirt: 0.2 }), -0.03, y0 + 0.0565, -half + 0.0098);
-    pt(g, RB(0.007, 0.004, 0.005, 0.001, 2), MM('#2a2d31', 0.4, { metalness: 0.5 }), 0.045, y0 + 0.062, -half + 0.0105); // wall lamp over the door
-    pt(g, BX(0.005, 0.0008, 0.0035), new THREE.MeshStandardMaterial({ color: '#fff6e0', emissive: '#ffe6b0', emissiveIntensity: 1.6 }), 0.045, y0 + 0.0597, -half + 0.0108);
-    const pipe = weathered('#8a9096', { r: 0.4, m: 0.6, dirt: 0.6, dirtH: 0.025, wear: 0.2, scale: 60 });
-    pt(g, CY(0.0022, 0.0022, 0.084, 16), pipe, -0.064, y0 + 0.048, -half + 0.012);
-    pt(g, new THREE.TorusGeometry(0.004, 0.0022, 10, 16, Math.PI / 2), pipe, -0.064 + 0.0, y0 + 0.006, -half + 0.012 + 0.004, 0, Math.PI / 2, Math.PI); // shoe at the bottom
-    for (const yy of [0.02, 0.055, 0.082]) pt(g, CY(0.0027, 0.0027, 0.0018, 16), MM('#6d7278', 0.4, { metalness: 0.7 }), -0.064, y0 + yy, -half + 0.012);
-    // a grey 240-litre paper bin with blue lid at the wall
-    const WB = new THREE.Group(); WB.position.set(-0.055, y0, -half + 0.026); WB.rotation.y = 0.15; g.add(WB);
-    const wbG = RB(0.016, 0.026, 0.019, 0.002, 3), wp = wbG.attributes.position; for (let i = 0; i < wp.count; i++) { const t = (wp.getY(i) + 0.013) / 0.026, s = 0.86 + 0.14 * t; wp.setX(i, wp.getX(i) * s); wp.setZ(i, wp.getZ(i) * s); } wbG.computeVertexNormals();
-    pt(WB, wbG, weathered('#5f666c', { r: 0.55, dirt: 0.8, dirtH: 0.012, wear: 0.15, scale: 70 }), 0, 0.0145, 0);
-    pt(WB, RB(0.0175, 0.0022, 0.0205, 0.0008, 2), weathered('#2e63b0', { r: 0.45, dirt: 0.2, wear: 0.1, scale: 70 }), 0, 0.0285, 0.0004);
-    for (const s of [-1, 1]) pt(WB, CY(0.003, 0.003, 0.0018, 14), MM('#141516', 0.8), s * 0.0088, 0.003, -0.008, 0, 0, Math.PI / 2);
-
-    // ---- the skip (as in the photo, used): photo paint with rust streaks, projected seamlessly on every part ----
-    const S = new THREE.Group(); S.position.set(-0.002, y0 + 0.003, 0.016); S.rotation.y = -0.2; g.add(S);
-    const paint = triMat(TX_SKIP, TX_SKIP_R, { scale: 9, r: 0.6, m: 0.35, bump: 0.35, dirt: 0.2, dirtH: 0.008 });
-    const Lb = 0.074, Lt = 0.118, W = 0.062, Hh = 0.046, t = 0.0012, Ly = (y) => Lb + (Lt - Lb) * y / Hh;
-    const side = new THREE.Shape([new THREE.Vector2(-Lb / 2, 0), new THREE.Vector2(Lb / 2, 0), new THREE.Vector2(Lt / 2, Hh), new THREE.Vector2(-Lt / 2, Hh)]);
-    const sideG = new THREE.ExtrudeGeometry(side, { depth: t, bevelEnabled: true, bevelSize: 0.0004, bevelThickness: 0.0004, bevelSegments: 2 });
-    for (const s of [-1, 1]) pt(S, sideG, paint, 0, 0, s > 0 ? W / 2 - t : -W / 2);
-    const endLen = Math.hypot((Lt - Lb) / 2, Hh), endAng = Math.atan2((Lt - Lb) / 2, Hh);
-    for (const s of [-1, 1]) pt(S, RB(t * 1.4, endLen, W, 0.0005, 2), paint, s * ((Lb + Lt) / 4), Hh / 2, 0, 0, 0, -s * endAng);
-    pt(S, RB(Lb, t * 1.4, W, 0.0005, 2), paint, 0, t / 2, 0);
-    const rimS = new THREE.Shape(); { const a = Lt / 2 + 0.0008, b = W / 2 + 0.0008, rr = 0.004; rimS.moveTo(-a + rr, -b); rimS.lineTo(a - rr, -b); rimS.quadraticCurveTo(a, -b, a, -b + rr); rimS.lineTo(a, b - rr); rimS.quadraticCurveTo(a, b, a - rr, b); rimS.lineTo(-a + rr, b); rimS.quadraticCurveTo(-a, b, -a, b - rr); rimS.lineTo(-a, -b + rr); rimS.quadraticCurveTo(-a, -b, -a + rr, -b); }
-    pt(S, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimS.getSpacedPoints(160).slice(0, -1).map((p) => new V3(p.x, Hh, p.y)), true), 200, 0.0013, 8, true), paint);
-    const holes = texN(256, 32, (c, w, h) => { c.fillStyle = '#5aaee2'; c.fillRect(0, 0, w, h); c.fillStyle = '#16232c'; for (let k = 0; k < 8; k++) { c.beginPath(); c.arc(18 + k * 31, h / 2, 5, 0, 7); c.fill(); } grain(c, w, h, 0.1, 0.5, 4); });
-    const stripe = texN(64, 192, (c, w, h) => { c.fillStyle = '#ecebe4'; c.fillRect(0, 0, w, h); c.fillStyle = '#c3302a'; for (let k = -h; k < h * 2; k += 36) { c.beginPath(); c.moveTo(0, k); c.lineTo(w, k - w * 0.9); c.lineTo(w, k - w * 0.9 + 18); c.lineTo(0, k + 18); c.fill(); } grain(c, w, h, 0.15, 0.6, 5); c.fillStyle = 'rgba(80,70,60,0.35)'; c.fillRect(0, h * 0.75, w, h * 0.25); });
-    const stripeM = lmat4({ map: stripe, roughness: 0.45, envMapIntensity: 1 });
-    for (const s of [-1, 1]) {
-      const zo = s * (W / 2), out = (d) => zo + s * d;
-      pt(S, RB(Ly(Hh - 0.004) - 0.004, 0.0075, 0.0034, 0.0008, 2), paint, 0, Hh - 0.0045, out(0.0016));
-      pt(S, RB(Ly(Hh * 0.6) - 0.002, 0.0042, 0.003, 0.0008, 2), paint, 0, Hh * 0.6, out(0.0015));
-      for (const x of [-0.021, 0.021]) pt(S, RB(0.0032, Hh * 0.33, 0.0026, 0.0006, 2), paint, x, Hh * 0.78, out(0.0013));
-      const hp = pt(S, RB(0.042, 0.0055, 0.0011, 0.0003, 2), lmat4({ map: holes, roughness: 0.55, metalness: 0.3 }), 0, Hh * 0.8, out(0.0028)); if (s < 0) hp.rotation.y = Math.PI;
-      for (const x of [-1, 1]) {
-        const px = x * (Ly(Hh * 0.78) / 2 - 0.006);
-        pt(S, CY(0.0024, 0.0024, 0.006, 16), paint, px, Hh * 0.78, out(0.003), Math.PI / 2);
-        pt(S, CY(0.0034, 0.0034, 0.0012, 20), paint, px, Hh * 0.78, out(0.0062), Math.PI / 2);
-        const gus = new THREE.Shape([new THREE.Vector2(-0.0035, 0), new THREE.Vector2(0.0035, 0), new THREE.Vector2(0, -0.009)]);
-        pt(S, new THREE.ExtrudeGeometry(gus, { depth: 0.0028, bevelEnabled: false }), paint, px, Hh * 0.78 - 0.002, s > 0 ? zo : zo - 0.0028);
-        const ex = x * (Lb / 2 + (Lt - Lb) / 2 * 0.28) - x * 0.004;
-        pt(S, new THREE.PlaneGeometry(0.008, 0.021), stripeM, ex, Hh * 0.3, out(0.0011), 0, s < 0 ? Math.PI : 0, -x * endAng * (s < 0 ? -1 : 1)).castShadow = false;
-      }
-    }
-    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const e = new THREE.Group(); e.position.set(s * (Lb / 2 + 0.0012 + k * 0.0021), 0.003 + k * 0.004, 0); e.rotation.z = -s * endAng; S.add(e); for (const z of [-0.018, 0.018]) pt(e, RB(0.0022, 0.016 - k * 0.003, 0.003, 0.0006, 2), paint, 0, 0.008, z); }
-    for (const z of [-0.02, 0.02]) pt(S, RB(Lb * 0.92, 0.003, 0.0045, 0.0008, 2), weathered('#3d4a52', { r: 0.6, dirt: 0.9, dirtH: 0.01, wear: 0.4, wearC: '#6b4a2e' }), 0, -0.0015, z);
-    { const bs = new THREE.Shape([new THREE.Vector2(-Lb / 2 + 0.003, 0.002), new THREE.Vector2(Lb / 2 - 0.003, 0.002), new THREE.Vector2(Ly(Hh * 0.74) / 2 - 0.003, Hh * 0.74), new THREE.Vector2(-Ly(Hh * 0.74) / 2 + 0.003, Hh * 0.74)]); const bulkT = kraftTex(0, 61); bulkT.wrapS = bulkT.wrapT = THREE.RepeatWrapping; bulkT.repeat.set(35, 35); pt(S, new THREE.ExtrudeGeometry(bs, { depth: W - 0.005, bevelEnabled: false }), lmat4({ map: bulkT, color: '#b58a5c', roughness: 0.95 }), 0, 0, -(W - 0.005) / 2); }
-    const kraft = [0, 1, 2, 3, 0, 3].map((v, i) => lmat4({ map: kraftTex(v, 40 + i), roughness: 0.92, side: THREE.DoubleSide, envMapIntensity: 0.6 }));
-    const heap = (x, z) => 1 - (Math.pow(x / (Lt / 2), 2) * 0.55 + Math.pow(z / (W / 2), 2) * 0.45);
-    for (let k = 0; k < 150; k++) { // every piece stays inside the walls: its footprint (with fold and tilt) is kept away from the sides
-      const w = 0.008 + r() * 0.014, d = 0.006 + r() * 0.011, rad = 0.5 * Math.hypot(w, d) + 0.002, yy = Hh * 0.72 + r() * 0.006;
-      const ax = Ly(yy) / 2 - 0.002 - rad, az = W / 2 - 0.002 - rad; if (ax <= 0 || az <= 0) continue;
-      const x = (r() * 2 - 1) * ax, z = (r() * 2 - 1) * az;
-      pt(S, bentSheet(w, d, 0.3 + r() * 0.4, (r() - 0.3) * 1.2, 0.0006, k), kraft[Math.floor(r() * kraft.length)], x, yy + heap(x, z) * 0.01, z, (r() - 0.5) * 0.5, r() * 6.3, (r() - 0.5) * 0.5); }
-    const openBox = (x, z, sc, ry, tilt) => { const b = new THREE.Group(); b.position.set(x, Hh * 0.78 + heap(x, z) * 0.01, z); b.rotation.set(tilt, ry, tilt * 0.6); b.scale.setScalar(sc); S.add(b);
-      const km = kraft[3], bw = 0.016, bh = 0.011, bd = 0.012;
-      pt(b, BX(bw, 0.0006, bd), km, 0, 0, 0); for (const s of [-1, 1]) { pt(b, BX(bw, bh, 0.0006), km, 0, bh / 2, s * bd / 2); pt(b, BX(0.0006, bh, bd), km, s * bw / 2, bh / 2, 0); }
-      for (const s of [-1, 1]) { const f = new THREE.Group(); f.position.set(0, bh, s * bd / 2); f.rotation.x = s * (0.9 + r() * 0.8); b.add(f); pt(f, BX(bw, 0.0006, bd / 2), km, 0, 0, s * bd / 4);
-        const f2 = new THREE.Group(); f2.position.set(s * bw / 2, bh, 0); f2.rotation.z = -s * (0.8 + r() * 0.9); b.add(f2); pt(f2, BX(bw / 3, 0.0006, bd), km, s * bw / 6, 0, 0); } };
-    openBox(-0.026, 0.004, 0.9, 0.4, 0.2); openBox(0.022, -0.008, 0.8, -0.7, -0.25); openBox(0.002, 0.01, 0.7, 1.9, 0.35); openBox(-0.036, -0.01, 0.65, 2.6, -0.15);
-    const towelM = lmat4({ color: '#f1eee7', roughness: 0.97, envMapIntensity: 0.5 });
-    for (let k = 0; k < 6; k++) { const x = (r() - 0.5) * (Lt - 0.04), z = (r() - 0.5) * (W - 0.02); pt(S, crumple(0.0022 + r() * 0.0012, 90 + k), towelM, x, Hh * 0.76 + heap(x, z) * 0.012 + 0.004, z, r() * 3, r() * 3, r() * 3); }
+  () => { // 3 collection in the backyard: brick wall with door, window and lamp, worn asphalt, the light blue skip full of cardboard and paper (AI model); a real Satino bin in the front corner
+    const g = new THREE.Group(), turn = fitMini(YARD_AI, MINI_W), t = turn.children[0], k = t.scale.x; g.add(turn);
+    const P = (bx, by, bz) => new V3(bx, bz, -by).multiplyScalar(k).add(t.position);
+    // the AI painted door and window onto the back of the wall too: plain brick (photo texture) there
+    const bk = P(-0.002, 0.1795, 0.27), bw = 0.80, bh = 0.445;
+    const back = pt(g, new THREE.PlaneGeometry(bw * k, bh * k), lmat4({ map: rep(TX_BRICK, bw / 0.12, bh / 0.12), normalMap: rep(TX_BRICK_N, bw / 0.12, bh / 0.12), roughnessMap: rep(TX_BRICK_R, bw / 0.12, bh / 0.12), roughness: 1, envMapIntensity: 0.4 }), bk.x, bk.y, bk.z, 0, Math.PI);
+    back.castShadow = false;
+    const b = BIN_AI.clone(true); b.rotation.y = -0.25; b.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(b); b.scale.multiplyScalar(0.15 * k / (bb.max.y - bb.min.y));
+    b.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(b), c = b2.getCenter(new V3()), at = P(0.3, -0.4, 0.0477); b.position.add(new V3(at.x - c.x, at.y - b2.min.y, at.z - c.z)); g.add(b);
     return g;
   },
   () => { // 4 transport to WEPA: the WEPA truck (AI 3D model) on a worn asphalt yard with markings
