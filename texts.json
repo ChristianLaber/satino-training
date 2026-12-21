@@ -455,5 +455,6 @@
  "M4_LOOP_BACK": "Back",
  "M4_LOOP_CTA_LOOK": "Click to look closer",
  "M4_LOOP_CTA_DRAG": "Drag to place",
- "M4_LOOP_ORDER": "Step by step: first place step {n}."
+ "M4_LOOP_ORDER": "Step by step: first place step {n}.",
+ "M4_CALL_YOU": "You"
 }

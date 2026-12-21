@@ -4081,9 +4081,10 @@ function snapshotChar() { // a still of the player character from the front for 
 function custClip(id) { // plays the customer's clip; until the videos are in, a still card with the line as subtitle and a reading time
   const box = document.querySelector('.m4cust'); if (!box) return Promise.resolve();
   const txt = box.querySelector('.m4sub'); txt.textContent = T[id]; txt.style.opacity = 1;
+  const dlg = document.querySelector('.m4dlg'); if (dlg) gsap.to(dlg, { opacity: 0, y: 24, duration: 0.3 }); // the dialogue menu steps aside while the customer speaks (subtitles stay readable)
   const v = box.querySelector('video');
   return new Promise((res) => {
-    let doneP = false; const fin = () => { if (doneP) return; doneP = true; gsap.to(txt, { opacity: 0, duration: 0.4, delay: 0.6 }); res(); };
+    let doneP = false; const fin = () => { if (doneP) return; doneP = true; gsap.to(txt, { opacity: 0, duration: 0.4, delay: 0.6 }); if (dlg) gsap.to(dlg, { opacity: 1, y: 0, duration: 0.35, delay: 0.3 }); res(); };
     v.onerror = () => { v.style.opacity = 0; setTimeout(fin, Math.max(2600, T[id].length * 62)); };
     v.onended = fin; v.src = `video/${id}.mp4`; v.muted = muted; v.style.opacity = 1;
     v.play().catch(() => { v.style.opacity = 0; setTimeout(fin, Math.max(2600, T[id].length * 62)); });
@@ -4092,7 +4093,7 @@ function custClip(id) { // plays the customer's clip; until the videos are in, a
 async function callEnter(fly, review = false) {
   await fly; if (station !== 'lounge') return;
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top';
-  const back = () => { stopNarration(); note(null); feedback(null); closeUI.querySelector('.m4call')?.remove(); done.add('lounge'); leaveObject('lounge'); };
+  const back = () => { stopNarration(); note(null); feedback(null); closeUI.querySelector('.m4call')?.remove(); closeUI.querySelector('.m4dlg')?.remove(); done.add('lounge'); leaveObject('lounge'); };
   hint(T.M4_CALL_Q, '');
   const sr = (() => { const s = N4.LNG_screen_print; s.updateWorldMatrix(true, false); const g = s.geometry; g.computeBoundingBox(); const b = g.boundingBox, xs = [], ys = [];
     for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const [px, py] = toStage(new V3(x, y, z).applyMatrix4(s.matrixWorld)); xs.push(px); ys.push(py); }
@@ -4102,7 +4103,10 @@ async function callEnter(fly, review = false) {
   const tag = el('div', 'm4tag'); tag.append(el('b', null, T.M4_CALL_WHO), el('span', null, T.M4_CALL_NAME)); cust.append(tag, el('div', 'm4sub'));
   const self = el('div', 'm4self'); const shot = snapshotChar(); shot.className = 'm4shot'; self.append(shot, el('div', 'm4bubble'));
   call.append(cust, self); closeUI.append(call);
-  const panel = el('div', 'm4panel'); closeUI.append(panel);
+  // dialogue menu as in a video game: portrait of the player's character, name, then the answers to choose from (the character does not speak; the chosen line appears as a speech bubble)
+  const dlg = el('div', 'm4dlg'), por = el('div', 'm4por'), dbody = el('div', 'm4dbody'), panel = el('div', 'm4panel');
+  const pshot = snapshotChar(); por.append(pshot); dbody.append(el('div', 'm4dname', T.M4_CALL_YOU), panel); dlg.append(por, dbody); closeUI.append(dlg);
+  gsap.fromTo(dlg, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, delay: 0.2 });
   gsap.fromTo(call, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5 });
   if (!review) { await narrate('M4_CALL_01'); if (station !== 'lounge') return; }
   const say = (text) => { const b = self.querySelector('.m4bubble'); b.textContent = text; gsap.fromTo(b, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35 }); gsap.fromTo(shot, { y: 0 }, { y: -3, duration: 0.25, yoyo: true, repeat: 3 }); };
