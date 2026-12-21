@@ -3732,7 +3732,12 @@ async function photoMini(name, { ortho, targetZ, floorZ }) {
   g.userData.photo = { sp, mapT, frames, loadFrames, show: (i) => { if (i === 'map') sp.material.map = mapT; else { const t = frames[((i % 72) + 72) % 72]; if (t) sp.material.map = t; } }, proxy };
   return g;
 }
-const MINI_PHOTO = { truck: await photoMini('mini_truck', { ortho: 13.2, targetZ: 1.4, floorZ: -0.762 }) };
+// the WEPA truck as a real 3D model: AI multi-view reconstruction (Hunyuan3D v3 from the Higgsfield reference sheet), the curtains and rear doors overlaid with the sharp sheet views (tools/ai_truck_fix.py)
+const TRUCK_AI = (await loadModel('models/mini_truck_ai.glb')).scene;
+TRUCK_AI.traverse((o) => { if (!o.isMesh) return; const m = o.material, dec = /^DEC_/.test(m.name);
+  o.material = new THREE.MeshStandardMaterial({ name: m.name, color: m.color, map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, metalnessMap: m.metalnessMap || null,
+    roughness: dec ? 0.8 : m.roughness, metalness: dec ? 0 : m.metalness, envMap: dec ? null : roomEnv4, envMapIntensity: 0.7 }); /* the printed curtains stand a few mm in front of the AI surface; matte, no room reflection */
+  if (m.map) m.map.anisotropy = 8; o.castShadow = true; o.receiveShadow = !dec; });
 const bakedMini = (root, cx) => { const g = new THREE.Group(); root.scale.setScalar(MINI_SC); root.position.set(-cx * MINI_SC, 0.701 * MINI_SC, 0); g.add(root); return g; };
 const MINI_BUILD = [
   () => { // 1 the washroom: tiled corner, vanity with a basin and tap, mirror, the HYGINITY dispenser, a soap dispenser and the Satino bin
@@ -3895,7 +3900,15 @@ const MINI_BUILD = [
     for (let k = 0; k < 6; k++) { const x = (r() - 0.5) * (Lt - 0.04), z = (r() - 0.5) * (W - 0.02); pt(S, crumple(0.0022 + r() * 0.0012, 90 + k), towelM, x, Hh * 0.76 + heap(x, z) * 0.012 + 0.004, z, r() * 3, r() * 3, r() * 3); }
     return g;
   },
-  () => MINI_PHOTO.truck, // 4 transport to WEPA: the truck from the photo, built in Blender (tools/mini_truck_build.py) and rendered photoreal (tools/mini_photo.py)
+  () => { // 4 transport to WEPA: the WEPA truck (AI 3D model) on a worn asphalt yard with markings
+    const g = new THREE.Group();
+    plinth(g, lmat4({ map: rep(TX_ASPH, 1.4, 1.4), roughnessMap: rep(TX_ASPH_R, 1.4, 1.4), bumpMap: rep(TX_ASPH, 1.4, 1.4), bumpScale: 1.4, roughness: 1, envMapIntensity: 0.5 }));
+    for (const z of [-0.036, 0.036]) pt(g, new THREE.PlaneGeometry(0.13, 0.0012), lmat4({ color: '#e9e6dc', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1 }), 0, MINI_G + 0.0005, z, -Math.PI / 2).castShadow = false;
+    const t = TRUCK_AI.clone(true), b = new THREE.Box3().setFromObject(t), sz = b.getSize(new V3()), k = 0.128 / Math.max(sz.x, sz.z);
+    t.scale.setScalar(k); const c = b.getCenter(new V3()); t.position.set(-c.x * k, MINI_G + 0.0004 - b.min.y * k, -c.z * k);
+    const turn = new THREE.Group(); turn.rotation.y = Math.PI / 2 + 0.28; turn.add(t); g.add(turn); // cab to the right, a little towards the viewer
+    return g;
+  },
   () => { // 5 new hygiene paper: the paper mill from the aerial photo – halls, tower, silos, chimney with steam, trees, parking, pallets of finished packs
     const g = new THREE.Group();
     plinth(g, lmat4({ map: rep(TX_GRASS, 1.3, 1.3), bumpMap: rep(TX_GRASS, 1.3, 1.3), bumpScale: 1.2, roughness: 0.95, envMapIntensity: 0.4 }));
@@ -3952,10 +3965,14 @@ const MINI_BUILD = [
   },
 ];
 const MINI_SCALE = 1.0;
+const SPQ = new THREE.Quaternion(), SPW = new THREE.Quaternion(), SPA = new V3();
+const spinHome = (M, dur = 0.6) => { const sp = M.g.userData.spin; if (!sp) return; gsap.killTweensOf(sp.userData); const q0 = sp.quaternion.clone(), I = new THREE.Quaternion(); sp.userData.t = 0; gsap.to(sp.userData, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => sp.quaternion.slerpQuaternions(q0, I, sp.userData.t) }); };
 const MINIS = (() => {
   const order = [3, 0, 4, 1, 2]; // shuffled on the rim of the table
   return MINI_BUILD.map((build, k) => {
-    const g = finishMini(build()); const s = order.indexOf(k), a = -2.22 + s * 0.255, R = 0.96, home = new V3(MAP_O.x + R * Math.cos(a), MAP_O.y, MAP_O.z - R * Math.sin(a));
+    const g = finishMini(build());
+    if (!g.userData.photo) { const box = new THREE.Box3().setFromObject(g), cy = (box.min.y + box.max.y) / 2, piv = new THREE.Group(); piv.position.y = cy; [...g.children].forEach((o) => { o.position.y -= cy; piv.add(o); }); g.add(piv); g.userData.spin = piv; } // turns about its own centre in the close look
+    const s = order.indexOf(k), a = -2.22 + s * 0.255, R = 0.96, home = new V3(MAP_O.x + R * Math.cos(a), MAP_O.y, MAP_O.z - R * Math.sin(a));
     g.position.copy(home); g.scale.setScalar(MINI_SCALE); LIVE4.add(g);
     const meshes = []; if (g.userData.photo) meshes.push(g.userData.photo.proxy); else g.traverse((o) => { if (o.isMesh) meshes.push(o); });
     // a soft contact shadow under the plinth
@@ -3966,7 +3983,7 @@ const MINIS = (() => {
 const mapView = () => ({ target: b4(3.7, 2.84, 0.76), dir: new V3(0, 0.95, 1).normalize(), up: UP, dist: 24, fov: fovFor(2.3) });
 function resetMinis() {
   if (LP.off) LP.off(); LP.placed = [false, false, false, false, false]; LP.drag = null;
-  LP.insp = null; LP.rot = null; MINIS.forEach((M) => { gsap.killTweensOf(M.g.position); gsap.killTweensOf(M.g.rotation); gsap.killTweensOf(M.g.scale); M.g.position.copy(M.home); M.g.rotation.set(0, 0, 0); M.g.scale.setScalar(1); });
+  LP.insp = null; LP.rot = null; MINIS.forEach((M) => { gsap.killTweensOf(M.g.position); gsap.killTweensOf(M.g.rotation); gsap.killTweensOf(M.g.scale); M.g.position.copy(M.home); M.g.rotation.set(0, 0, 0); M.g.scale.setScalar(1); const sp = M.g.userData.spin; if (sp) { gsap.killTweensOf(sp.userData); sp.quaternion.identity(); } });
   SLOTS4.forEach((S) => { S.set('idle'); S.beam.material.opacity = 0; });
 }
 const slotNear = (p) => { let best = -1, bd = 0.11; LOOP_SLOTS.forEach(([sx, sy], k) => { const c = mapL(sx, sy), d = Math.hypot(p.x - c.x, p.z - c.z); if (d < bd) { bd = d; best = k; } }); return best; };
@@ -3992,19 +4009,19 @@ async function loopEnter(fly, review = false) {
     const ph = M.g.userData.photo;
     if (ph) { ph.loadFrames().then(() => { if (LP.insp === M) ph.show(LP.frame = 0); }); gsap.to(M.g.position, { y: M.home.y + 0.06, duration: 0.6, ease: 'power2.out' }); }
     else { gsap.to(M.g.position, { y: M.home.y + 0.08, duration: 0.6, ease: 'power2.out' }); gsap.to(M.g.scale, { x: 1.6, y: 1.6, z: 1.6, duration: 0.6, ease: 'power2.out' }); }
-    const c = LIVE4.localToWorld(M.home.clone().add(new V3(0, ph ? 0.06 + ph.sp.position.y : 0.15, 0)));
+    const c = LIVE4.localToWorld(M.home.clone().add(new V3(0, ph ? 0.06 + ph.sp.position.y : 0.08 + 1.6 * M.g.userData.spin.position.y, 0)));
     await flyTo({ target: c, dir: ph ? new V3(0, Math.tan(25 * Math.PI / 180), 1).normalize() : new V3(0, 0.5, 1).normalize(), up: UP, dist: 24, fov: fovFor(ph ? 0.34 : 0.44) }, 1.0); // from the side, a little above if (station !== 'maptable') return;
     hint(T.M4_LOOP_Q, T.M4_LOOP_INSPECT); actions([{ label: T.M4_LOOP_BACK, onClick: uninspect }]); busy = false;
   };
   const uninspect = async () => {
     const M = LP.insp; if (!M) return; actions([]); busy = true; LP.rot = null;
-    gsap.to(M.g.rotation, { x: 0, y: 0, z: 0, duration: 0.6 }); gsap.to(M.g.scale, { x: 1, y: 1, z: 1, duration: 0.6 }); gsap.to(M.g.position, { y: M.home.y, duration: 0.6 }); if (M.g.userData.photo) M.g.userData.photo.show('map');
+    gsap.to(M.g.rotation, { x: 0, y: 0, z: 0, duration: 0.6 }); gsap.to(M.g.scale, { x: 1, y: 1, z: 1, duration: 0.6 }); spinHome(M); gsap.to(M.g.position, { y: M.home.y, duration: 0.6 }); if (M.g.userData.photo) M.g.userData.photo.show('map');
     await flyTo(mapView(), 1.0); LP.insp = null; if (station !== 'maptable') return;
     hint(T.M4_LOOP_Q, T.M4_LOOP_HINT); if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]); busy = false;
   };
   const down = (e) => {
     if (busy || LP.drag || station !== 'maptable') return; setNdc(e);
-    if (LP.insp) { if (hitOne(LP.insp)) { e.preventDefault(); downAt = null; LP.rot = { x: e.clientX, y: e.clientY, ry: LP.insp.g.rotation.y, rx: LP.insp.g.rotation.x, f: LP.frame || 0 }; cvs.style.cursor = 'grabbing'; } return; }
+    if (LP.insp) { if (hitOne(LP.insp)) { e.preventDefault(); downAt = null; LP.rot = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, f: LP.frame || 0 }; cvs.style.cursor = 'grabbing'; } return; }
     const M = miniAt(); if (!M) return;
     e.preventDefault(); downAt = null; press = { M, x: e.clientX, y: e.clientY }; // no click for the room
   };
@@ -4018,7 +4035,9 @@ async function loopEnter(fly, review = false) {
   };
   const move = (e) => {
     setNdc(e);
-    if (LP.rot) { const M = LP.insp, ph = M.g.userData.photo; if (ph) { LP.frame = LP.rot.f + Math.round((e.clientX - LP.rot.x) / 9); ph.show(LP.frame); return; } M.g.rotation.y = LP.rot.ry + (e.clientX - LP.rot.x) * 0.012; M.g.rotation.x = THREE.MathUtils.clamp(LP.rot.rx + (e.clientY - LP.rot.y) * 0.006, -0.35, 0.8); return; }
+    if (LP.rot) { const M = LP.insp, ph = M.g.userData.photo; if (ph) { LP.frame = LP.rot.f + Math.round((e.clientX - LP.rot.x) / 9); ph.show(LP.frame); return; } const sp = M.g.userData.spin, dx = e.clientX - LP.rot.lx, dy = e.clientY - LP.rot.ly; LP.rot.lx = e.clientX; LP.rot.ly = e.clientY; // trackball: sideways turns about the vertical, up and down tips it towards the viewer – every side can be seen
+      SPQ.setFromAxisAngle(UP, dx * 0.011); sp.quaternion.premultiply(SPQ);
+      M.g.getWorldQuaternion(SPW).invert(); SPA.set(1, 0, 0).applyQuaternion(camera.quaternion).applyQuaternion(SPW).normalize(); SPQ.setFromAxisAngle(SPA, dy * 0.011); sp.quaternion.premultiply(SPQ); return; }
     if (LP.insp) { if (!busy) cvs.style.cursor = hitOne(LP.insp) ? 'grab' : 'default'; return; }
     if (press && !LP.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) startDrag(press.M);
     if (!LP.drag) { if (!busy && mode === 'close') { const M = miniAt(); cvs.style.cursor = M ? 'grab' : 'default'; if (M) showTip(M.k, M.g.position.clone().add(new V3(0, 0.15, 0))); else tip.style.display = 'none'; } return; }
@@ -4268,7 +4287,7 @@ function abortStation() { // review: leave the station at once, whatever it is d
   if (k === 'book') { gsap.killTweensOf(BK); prep = async () => { await sleep(300); await openBook(0); }; }
   if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
   if (k === 'counter') { removeTowels(); DSP.tab.visible = true; }
-  if (k === 'maptable') { if (LP.off) LP.off(); LP.drag = null; LP.insp = null; MINIS.forEach((M) => { gsap.killTweensOf(M.g.scale); M.g.scale.setScalar(1); if (!LP.placed[M.k]) { gsap.killTweensOf(M.g.position); gsap.killTweensOf(M.g.rotation); M.g.position.copy(M.home); M.g.rotation.set(0, 0, 0); } }); SLOTS4.forEach((S, i) => { if (!LP.placed[i]) S.set('idle'); }); }
+  if (k === 'maptable') { if (LP.off) LP.off(); LP.drag = null; LP.insp = null; MINIS.forEach((M) => { gsap.killTweensOf(M.g.scale); M.g.scale.setScalar(1); const sp = M.g.userData.spin; if (sp) { gsap.killTweensOf(sp.userData); sp.quaternion.identity(); } if (!LP.placed[M.k]) { gsap.killTweensOf(M.g.position); gsap.killTweensOf(M.g.rotation); M.g.position.copy(M.home); M.g.rotation.set(0, 0, 0); } }); SLOTS4.forEach((S, i) => { if (!LP.placed[i]) S.set('idle'); }); }
   if (k === 'case') EXB_KEYS.forEach((_, i) => liftExhibit(i, false));
   if (k === 'dispwall') swapDispenser(false);
   if (k === 'vitrines') for (let i = 0; i < 4; i++) showSample(i, VT.placed[i], false);
