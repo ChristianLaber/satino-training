@@ -3741,7 +3741,7 @@ async function aiModel(url) {
     if (m.map) m.map.anisotropy = 8; o.castShadow = !mir; o.receiveShadow = !dec; });
   return root;
 }
-const [TRUCK_AI, WASH_AI, BIN_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
+const [TRUCK_AI, WASH_AI, BIN_AI, HALL_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb'), aiModel('models/mini_hall_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
 const tiles4 = (src, tint, alpha, grout, gw) => { // 4 x 4 tiles drawn over a photo texture (keeps its natural variation), joints on the edges so it repeats seamlessly
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.drawImage(src.image, 0, 0, 1024, 1024);
   x.globalAlpha = alpha; x.fillStyle = tint; x.fillRect(0, 0, 1024, 1024); x.globalAlpha = 1; x.fillStyle = grout;
@@ -3774,37 +3774,13 @@ const MINI_BUILD = [
     for (const o of [HYm.g, SO.g, bin]) o.traverse((m) => { if (m.isMesh) { m.castShadow = true; if (m.material.envMap) m.material.envMap = roomEnv4; } });
     return g;
   },
-  () => { // 2 separate disposal: the waste hall – corrugated walls, roof, two 1100-litre containers (blue lid: paper towels only), Satino bins with used towels
-    const g = new THREE.Group(); plinth(g, lmat4({ map: rep(TX_CONC, 0.8, 0.8), normalMap: rep(TX_CONC_N, 0.8, 0.8), roughness: 0.85, envMapIntensity: 0.5 }));
-    const y0 = MINI_G, half = MINI_W / 2 - 0.004, H = 0.08, D = 0.105; pt(g, new THREE.PlaneGeometry(MINI_W - 0.01, 0.0025), lmat4({ color: '#e3c24a', roughness: 0.6 }), 0, y0 + 0.0005, 0.034, -Math.PI / 2).castShadow = false;
-    const corr = texN(256, 128, (c, w, h) => { for (let x = 0; x < w; x++) { const v = 196 + 36 * Math.sin(x / w * Math.PI * 2 * 18); c.fillStyle = `rgb(${v - 8},${v},${v + 8})`; c.fillRect(x, 0, 1, h); } grain(c, w, h, 0.04, 0.5, 2); });
-    const corrT = rep(TX_CORR, 1.6, 0.9), corrM = weathered('#ffffff', { map: corrT, r: 0.4, m: 0.5, dirt: 0.35, dirtH: 0.025, mott: 0.05, wear: 0 }); corrM.bumpMap = corrT; corrM.bumpScale = 2.5; const z0 = -half + 0.003;
-    pt(g, BX(MINI_W - 0.008, H, 0.004), corrM, 0, y0 + H / 2, z0);
-    for (const s of [-1, 1]) pt(g, BX(0.004, H, D), corrM, s * (half - 0.001), y0 + H / 2, z0 + D / 2);
-    const steel = weathered('#5d646b', { r: 0.4, m: 0.7, wear: 0.3, dirt: 0.4 });
-    for (const s of [-1, 1]) pt(g, BX(0.006, H, 0.006), steel, s * (half - 0.001), y0 + H / 2, z0 + D);
-    pt(g, RB(MINI_W + 0.004, 0.005, 0.03, 0.0015), MM('#4b5157', 0.5, { metalness: 0.3 }), 0, y0 + H + 0.003, z0 + 0.013); for (const zz of [0.045, 0.075]) pt(g, BX(MINI_W - 0.004, 0.004, 0.003), steel, 0, y0 + H, z0 + zz); for (const xx of [-0.035, 0, 0.035]) pt(g, BX(0.003, 0.003, D), steel, xx, y0 + H + 0.001, z0 + D / 2);
-    pt(g, BX(MINI_W + 0.004, 0.008, 0.003), MM('#e1007d', 0.5), 0, y0 + H - 0.002, z0 + D + 0.017); // fascia in Satino pink
-    // sign "paper towels only"
-    pt(g, new THREE.PlaneGeometry(0.05, 0.02), lmat4({ map: texN(256, 100, (c, w, h) => { c.fillStyle = '#1f5fb0'; c.beginPath(); c.roundRect(0, 0, w, h, 10); c.fill(); c.fillStyle = '#fff'; c.font = '700 30px "Restart Hard"'; c.fillText('PAPER TOWELS', 60, 44); c.font = '500 24px "Restart Hard"'; c.fillText('only', 60, 78); c.fillRect(14, 22, 32, 44); c.fillStyle = '#1f5fb0'; c.fillRect(18, 26, 24, 4); }), roughness: 0.5 }), -0.025, y0 + 0.062, z0 + 0.0025);
-    function container(x, z, lidCol) {
-      const c = new THREE.Group(); c.position.set(x, y0, z); g.add(c);
-      const bodyG = RB(0.05, 0.042, 0.038, 0.003, 3), p = bodyG.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + 0.021) / 0.042, s = 0.84 + 0.16 * t; p.setX(i, p.getX(i) * s); p.setZ(i, p.getZ(i) * s); } bodyG.computeVertexNormals();
-      pt(c, bodyG, weathered('#6f777d', { r: 0.5, m: 0.05, dirt: 0.8, dirtH: 0.03, wear: 0.2, scale: 40 }), 0, 0.03, 0);
-      const lidG = RB(0.054, 0.008, 0.042, 0.003, 4), q = lidG.attributes.position; for (let i = 0; i < q.count; i++) if (q.getY(i) > 0) q.setY(i, q.getY(i) + 0.006 * Math.max(0, 1 - Math.pow(q.getZ(i) / 0.021, 2))); lidG.computeVertexNormals();
-      pt(c, lidG, weathered(lidCol, { r: 0.42, m: 0.05, dirt: 0.25, wear: 0.15, scale: 40 }), 0, 0.054, 0);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { pt(c, CY(0.0035, 0.0035, 0.003, 16), MM('#1b1c1e', 0.6), sx * 0.018, 0.0035, sz * 0.013, 0, 0, Math.PI / 2); pt(c, BX(0.004, 0.006, 0.004), MM('#2a2c2e', 0.5), sx * 0.018, 0.008, sz * 0.013); }
-      pt(c, CY(0.0012, 0.0012, 0.046, 8), MM('#2c2f33', 0.4), 0, 0.044, 0.022, 0, 0, Math.PI / 2);
-      return c;
+  () => { // 2 separate disposal: the waste shelter (AI model) – corrugated walls and roof, 1100-litre containers (blue lid: paper towels only, black lid: residual waste); in front two real Satino bins
+    const g = new THREE.Group(), turn = fitMini(HALL_AI, MINI_W), t = turn.children[0], k = t.scale.x; g.add(turn);
+    const P = (bx, by, bz) => new V3(bx, bz, -by).multiplyScalar(k).add(t.position);
+    for (const [bx, by, ry] of [[-0.225, -0.262, 0.12], [-0.095, -0.27, -0.1]]) {
+      const b = BIN_AI.clone(true); b.rotation.y = ry; b.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(b); b.scale.multiplyScalar(0.17 * k / (bb.max.y - bb.min.y));
+      b.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(b), c = b2.getCenter(new V3()), at = P(bx, by, 0.0716); b.position.add(new V3(at.x - c.x, at.y - b2.min.y, at.z - c.z)); g.add(b);
     }
-    const cb = container(-0.03, z0 + 0.048, '#1f5fb0'); container(0.03, z0 + 0.048, '#2b2d30');
-    pt(cb, new THREE.PlaneGeometry(0.022, 0.016), lmat4({ map: texN(128, 96, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.fillStyle = '#1f5fb0'; c.fillRect(44, 16, 40, 52); c.fillStyle = '#fff'; c.fillRect(50, 22, 28, 6); c.fillStyle = '#1f5fb0'; c.font = '700 16px "Restart Hard"'; c.textAlign = 'center'; c.fillText('PAPER', w / 2, 88); }), roughness: 0.5 }), 0, 0.03, 0.0182).rotation.x = -0.08;
-    // in front of the hall: two Satino bins and a bag of used towels
-    const b1 = satinoBin(0.04); b1.position.set(-0.038, y0, 0.05); g.add(b1);
-    const b2 = satinoBin(0.04); b2.position.set(-0.012, y0, 0.054); b2.rotation.y = -0.2; g.add(b2);
-    const bag = pt(g, new THREE.SphereGeometry(0.013, 20, 14), new THREE.MeshPhysicalMaterial({ color: '#e8eef2', roughness: 0.25, transmission: 0, transparent: true, opacity: 0.85, envMap: roomEnv4, envMapIntensity: 1.2 }), 0.03, y0 + 0.012, 0.048); bag.scale.set(1, 0.95, 0.85);
-    pt(g, CY(0.002, 0.004, 0.006, 10), MM('#e8eef2', 0.3), 0.03, y0 + 0.026, 0.048);
-    const r = seeded(4); for (let k = 0; k < 8; k++) pt(g, new THREE.IcosahedronGeometry(0.004, 0), MM('#f6f3ec', 0.95), 0.03 + (r() - 0.5) * 0.014, y0 + 0.008 + r() * 0.012, 0.048 + (r() - 0.5) * 0.012).scale.set(1, 0.7, 1);
     return g;
   },
   () => { // 3 collection in the backyard: worn asphalt, brick wall with door, window, lamp and downpipe, the light blue skip (no logo) full of paper and board, a paper bin
