@@ -3279,7 +3279,7 @@ for (const mt of bakedMats4) { mt.envMap = roomEnv4; mt.envMapIntensity = mt.use
 const showMeshes = (prefixes) => objMeshesIn(showGltf.scene, prefixes);
 const LIVE4 = new THREE.Group(); LIVE4.name = 'LIVE4'; showGltf.scene.add(LIVE4);
 const lmat4 = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, envMap: roomEnv4, envMapIntensity: 0.85, ...o });
-const NAV_SHOWROOM = { rects: [[0, 1.98, 0.4, 3.1], [2.55, 4.85, 1.8, 4.1], [5.8, 7.4, 3.5, 4.4], [0.4, 5.85, 4.95, 6]], circles: [] };
+const NAV_SHOWROOM = { rects: [[0, 1.45, 0.55, 2.45], [2.55, 4.85, 1.8, 4.1], [5.8, 7.4, 3.5, 4.4], [0.4, 5.85, 4.95, 6]], circles: [] };
 
 // ---------- Station 1: six podiums rise out of the floor, one after another; each carries an object for one service ----------
 const SRV_X = [0.78, 1.73, 2.68, 3.63, 4.58, 5.53], SRV_Y = 5.32, POD_H = 0.92;
@@ -4061,7 +4061,29 @@ const CALL_SIT = [ // customer question, the three answers (B is right), custome
   { q: 'M4_CUST_S1_Q', ok: 1 }, { q: 'M4_CUST_S2_Q', ok: 1 }, { q: 'M4_CUST_S3_Q', ok: 1 },
 ];
 const KC_OK = [0, 2, 4];
-const callView = () => sideView(b4(0.06, 1.47, 1.6), new V3(1, 0.1, 0.12), 1.2, 0.13);
+// the workstation for the call (replaces the lounge with sofa and wall TV): AI model from Chris's Higgsfield sheet (Hyper3D Rodin), desk 1.6 m wide, monitor facing into the room
+const DESK = await (async () => {
+  const src = await aiModel('models/desk_ai.glb'), k = 1.6 / 1.88, g = new THREE.Group(); // model units: desk 1.88 wide, floor at z = -0.741 (Blender)
+  src.scale.setScalar(k); g.add(src); g.rotation.y = Math.PI / 2; g.position.copy(b4(0.74, 1.47, 0.741 * k)); scene.add(g);
+  // the monitor's screen (Blender x -0.416..0.448, z 0.172..0.682, front face y 0.456): a black plane the call is laid onto
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.864 * k, 0.51 * k), new THREE.MeshBasicMaterial({ color: '#0d0e10' }));
+  scr.position.set(0.016 * k, 0.427 * k, -0.452 * k); g.add(scr); // three.js local: x = Blender x, y = Blender z, z = -Blender y
+  src.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.updateMatrixWorld(true); return { g, scr, meshes: [src, scr] };
+})();
+showMeshes(['LNG_']).forEach((m) => { if (!/^LNG_(pot|leaf|stem)/.test(m.name)) m.visible = false; });
+(() => { // the baked room light still carries the lounge: a framed brand print covers the dark patch where the TV hung, a rug the shadow of the side table
+  const tv = new THREE.Box3().setFromObject(N4.LNG_screen_bezel), tb = new THREE.Box3().setFromObject(N4.LNG_table_top), c = tv.getCenter(new V3()), sz = tv.getSize(new V3());
+  const W = Math.max(sz.z + 0.24, (sz.y + 0.24) * 16 / 9), H = W * 9 / 16, img = posterTex.clone(); img.flipY = true; img.needsUpdate = true;
+  const pr = new THREE.Group(); pr.position.set(tv.min.x + 0.018, c.y + 0.04, c.z); pr.rotation.y = Math.PI / 2; scene.add(pr);
+  const frame = new THREE.Mesh(roundBox(W + 0.07, H + 0.07, 0.03, 0.004, 2), lmat4({ color: '#1f1f22', roughness: 0.45 })); frame.position.z = -0.002; pr.add(frame);
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.02, H + 0.02), lmat4({ color: '#fbfaf7', roughness: 0.9 })); mat.position.z = 0.0135; pr.add(mat);
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.06, H - 0.06), lmat4({ map: img, roughness: 0.55 })); pic.position.z = 0.0142; pr.add(pic);
+  frame.castShadow = true;
+  const tc = tb.getCenter(new V3()), rug = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 2.4), lmat4({ map: rep(TX.rug_albedo, 1.6, 2.2), normalMap: rep(TX.rug_normal, 1.6, 2.2), color: '#d9d6d0', roughness: 0.97, envMapIntensity: 0.2 }));
+  rug.rotation.x = -Math.PI / 2; rug.position.set(tc.x - 0.05, Y4 + 0.004, tc.z); rug.receiveShadow = true; scene.add(rug);
+})(); // sofa, side table and wall TV go; the plant stays
+const callView = () => { const c = DESK.scr.getWorldPosition(new V3()); return { target: c.add(new V3(0, -0.13, 0)), dir: new V3(1, 0.16, 0.05).normalize(), up: UP, dist: 24, fov: fovFor(1.12) }; }; // monitor in the upper part, the dialogue menu below
 function snapshotChar() { // a still of the player character from the front for the self view of the call
   const rt = new THREE.WebGLRenderTarget(320, 240); const cam = new THREE.PerspectiveCamera(26, 4 / 3, 0.1, 20);
   const p = player.root.position, yaw = player.yaw, fwd = new V3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -4095,7 +4117,7 @@ async function callEnter(fly, review = false) {
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top';
   const back = () => { stopNarration(); note(null); feedback(null); closeUI.querySelector('.m4call')?.remove(); closeUI.querySelector('.m4dlg')?.remove(); done.add('lounge'); leaveObject('lounge'); };
   hint(T.M4_CALL_Q, '');
-  const sr = (() => { const s = N4.LNG_screen_print; s.updateWorldMatrix(true, false); const g = s.geometry; g.computeBoundingBox(); const b = g.boundingBox, xs = [], ys = [];
+  const sr = (() => { const s = DESK.scr; s.updateWorldMatrix(true, false); const g = s.geometry; g.computeBoundingBox(); const b = g.boundingBox, xs = [], ys = [];
     for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const [px, py] = toStage(new V3(x, y, z).applyMatrix4(s.matrixWorld)); xs.push(px); ys.push(py); }
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; })();
   const call = el('div', 'm4call'); Object.assign(call.style, { left: sr[0] + 'px', top: sr[1] + 'px', width: sr[2] - sr[0] + 'px', height: sr[3] - sr[1] + 'px' });
@@ -4151,7 +4173,7 @@ Object.assign(OBJ, {
   services: { spot: b4(3.15, 4.35, 0), yaw: Math.PI, meshes: [...showMeshes(['SRV_']), ...podMeshes.flat()], glow: showMeshes(['SRV_ring_']), view: srvView, enter: srvEnter, review: (fly) => srvEnter(fly, true), hide: () => charMeshes() },
   maptable: { spot: b4(3.7, 1.55, 0), yaw: Math.PI, meshes: [...showMeshes(['MAP_']), mapMesh, ...MINIS.flatMap((M) => M.meshes)], glow: showMeshes(['MAP_ring', 'MAP_top']), view: mapView, enter: loopEnter, review: (fly) => loopEnter(fly, true), hide: () => charMeshes() },
   counter: { spot: b4(6.6, 3.0, 0), yaw: Math.PI, meshes: showMeshes(['CTR_']), glow: showMeshes(['CTR_top', 'CTR_body']), view: ctrView, enter: ctrEnter, review: (fly) => ctrEnter(fly, true), hide: () => charMeshes() },
-  lounge: { spot: b4(2.25, 1.6, 0), yaw: -Math.PI / 2, meshes: showMeshes(['LNG_']), glow: showMeshes(['LNG_screen_bezel']), view: callView, enter: callEnter, review: (fly) => callEnter(fly, true), hide: () => charMeshes() },
+  lounge: { spot: b4(1.62, 1.3, 0), yaw: -Math.PI / 2, meshes: DESK.meshes, glow: [DESK.scr], view: callView, enter: callEnter, review: (fly) => callEnter(fly, true), hide: () => charMeshes() },
 });
 addGlowable(['services', 'maptable', 'counter', 'lounge']);
 makeHalos(['services', 'maptable', 'counter', 'lounge']);
