@@ -451,6 +451,8 @@
  "M4_END_L1": "Satino offers six services on top of dispensers and paper – one portfolio from a single source.",
  "M4_END_L2": "Used paper towels are collected, go back to WEPA and return as new hygiene paper: the cycle closes.",
  "M4_END_L3": "Customers buy benefits, not features – listen first, then offer the right service.",
- "M4_LOOP_INSPECT": "Drag to turn the figure. \"Back\" returns to the map.",
- "M4_LOOP_BACK": "Back"
+ "M4_LOOP_INSPECT": "Drag sideways to turn the figure, drag down to look at it from above. \"Back\" returns to the map.",
+ "M4_LOOP_BACK": "Back",
+ "M4_LOOP_CTA_LOOK": "Click to look closer",
+ "M4_LOOP_CTA_DRAG": "Drag to place"
 }

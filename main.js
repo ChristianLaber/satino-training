@@ -3992,7 +3992,12 @@ async function loopEnter(fly, review = false) {
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
   const cvs = renderer.domElement;
   const tip = el('div', 'm4tip'); tip.style.display = 'none'; closeUI.append(tip);
-  const showTip = (k, p) => { const [x, y] = toStage(p.clone().applyMatrix4(LIVE4.matrixWorld)); tip.textContent = T['M4_LOOP_S' + (k + 1)]; Object.assign(tip.style, { left: x + 'px', top: y - 20 + 'px', display: 'block' }); };
+  const ICO_LOOK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6"/></svg>';
+  const ICO_DRAG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-8a1.5 1.5 0 0 1 3 0v8M14 11.5v-6a1.5 1.5 0 0 1 3 0v7M17 12.5V9a1.5 1.5 0 0 1 3 0v5.5a7 7 0 0 1-7 7h-1.2a6 6 0 0 1-4.6-2.2L4 15.2a1.6 1.6 0 0 1 2.4-2.1L8 14.7"/></svg>';
+  const showTip = (k, p, cta = false) => { // the figure's caption; on hover also the two calls to action: look closer, drag to place
+    const [x, y] = toStage(p.clone().applyMatrix4(LIVE4.matrixWorld)); tip.textContent = ''; tip.append(el('div', 'm4tip-t', T['M4_LOOP_S' + (k + 1)]));
+    if (cta) { const c = el('div', 'm4tip-cta'); c.innerHTML = `<span>${ICO_LOOK}</span><span></span><span>${ICO_DRAG}</span><span></span>`; c.children[1].textContent = T.M4_LOOP_CTA_LOOK; c.children[3].textContent = T.M4_LOOP_CTA_DRAG; tip.append(c); }
+    Object.assign(tip.style, { left: x + 'px', top: y - 20 + 'px', display: 'block' }); };
   const back = () => { if (LP.off) LP.off(); stopNarration(); feedback(null); done.add('maptable'); leaveObject('maptable'); };
   hint(T.M4_LOOP_Q, T.M4_LOOP_HINT);
   let busy = true;
@@ -4040,7 +4045,7 @@ async function loopEnter(fly, review = false) {
       sp.quaternion.setFromAxisAngle(SPA, LP.tilt).multiply(SPQ.setFromAxisAngle(UP, LP.yaw)); return; }
     if (LP.insp) { if (!busy) cvs.style.cursor = hitOne(LP.insp) ? 'grab' : 'default'; return; }
     if (press && !LP.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) startDrag(press.M);
-    if (!LP.drag) { if (!busy && mode === 'close') { const M = miniAt(); cvs.style.cursor = M ? 'grab' : 'default'; if (M) showTip(M.k, M.g.position.clone().add(new V3(0, 0.15, 0))); else tip.style.display = 'none'; } return; }
+    if (!LP.drag) { if (!busy && mode === 'close') { const M = miniAt(); cvs.style.cursor = M ? 'grab' : 'default'; if (M) showTip(M.k, M.g.position.clone().add(new V3(0, 0.15, 0)), true); else tip.style.display = 'none'; } return; }
     const { M, off } = LP.drag; if (!ray.ray.intersectPlane(plane, hit)) return;
     const q = LIVE4.worldToLocal(hit.clone()).add(off), dx = q.x - MAP_O.x, dz = q.z - MAP_O.z, d = Math.hypot(dx, dz), lim = 1.02;
     if (d > lim) { q.x = MAP_O.x + dx / d * lim; q.z = MAP_O.z + dz / d * lim; }
