@@ -3404,7 +3404,7 @@ async function srvEnter(fly, review = false) {
 // ---------- Station 2: the cycle on a holographic terrain map – five detailed miniatures are dragged into their places along the road ----------
 const MAP_C = { x: 3.7, y: 2.95, z: 0.761, r: 0.84 };
 const LOOP_SLOTS = [[-0.36, 0.6], [0.34, 0.38], [-0.26, 0.02], [0.36, -0.3], [-0.1, -0.64]]; // map units (x east, y north) from the centre, north = back of the room
-const LP = { placed: [false, false, false, false, false], drag: null, off: null, insp: null, rot: null };
+const LP = { placed: [false, false, false, false, false], drag: null, off: null, insp: null, rot: null, trails: [] };
 const MAP_O = lp(MAP_C.x, MAP_C.y, MAP_C.z); // centre of the table top (room 4 local)
 showGltf.scene.traverse((o) => { if (o.name.startsWith('MAP_projector_2')) o.visible = false; }); // the front projector would stand where the miniatures wait
 const mapL = (mx, my, h = 0) => new V3(MAP_O.x + mx * MAP_C.r, MAP_O.y + h, MAP_O.z - my * MAP_C.r);
@@ -3539,7 +3539,7 @@ const ROAD3 = (() => {
   for (const s of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.006, 0.0025), lmat4({ color: '#d7d9db', roughness: 0.4, metalness: 0.6 })); rail.position.set(0, ROADH + 0.004, s * 0.028); br.add(rail);
     for (const px of [-0.025, 0.025]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(0.006, ROADH, 0.05), conc); pier.position.set(px, ROADH / 2, 0); br.add(pier); } }
   br.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return m;
+  m.userData.pts = pts; return m;
 })();
 // data pins rising from the relief (thin light lines with a dot), as in a 3D map projection
 (() => {
@@ -3563,9 +3563,9 @@ const SLOTS4 = LOOP_SLOTS.map(([sx, sy], k) => {
   const pad = new THREE.Mesh(roundBox(0.17, 0.004, 0.17, 0.0018, 3), lmat4({ color: '#0c1a24', roughness: 0.35, envMapIntensity: 0.9 })); pad.position.y = TER.ROADH + 0.0015; pad.receiveShadow = true; g.add(pad);
   const st = { k, state: 'idle' };
   const tex = texN(256, 256, (c, w, h) => {
-    c.clearRect(0, 0, w, h); const col = st.state === 'placed' ? '#ff5cb6' : st.state === 'bad' ? '#ff5a4a' : st.state === 'hot' ? '#ffffff' : '#7fe6ff';
+    c.clearRect(0, 0, w, h); const col = st.state === 'placed' ? '#ff5cb6' : st.state === 'bad' ? '#ff5a4a' : st.state === 'hot' ? '#ffffff' : '#7fe6ff'; c.globalAlpha = st.state === 'locked' ? 0.22 : 1; // places that are not yet due stay dim
     c.strokeStyle = col; c.lineWidth = st.state === 'idle' ? 7 : 11; c.shadowColor = col; c.shadowBlur = 18; c.beginPath(); c.roundRect(14, 14, w - 28, h - 28, 26); c.stroke();
-    if (st.state !== 'placed') { c.fillStyle = col; c.font = '700 120px "Restart Hard"'; c.textAlign = 'center'; c.globalAlpha = 0.85; c.fillText(String(k + 1), w / 2, h / 2 + 42); }
+    if (st.state !== 'placed') { c.fillStyle = col; c.font = '700 120px "Restart Hard"'; c.textAlign = 'center'; c.globalAlpha = st.state === 'locked' ? 0.22 : 0.85; c.fillText(String(k + 1), w / 2, h / 2 + 42); }
   });
   const fr = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); fr.rotation.x = -Math.PI / 2; fr.position.y = SLOT_TOP + 0.0005; fr.renderOrder = 4; g.add(fr);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#ff5cb6', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
@@ -3574,6 +3574,43 @@ const SLOTS4 = LOOP_SLOTS.map(([sx, sy], k) => {
   st.beam = beam; st.g = g; return st;
 });
 
+// order: step 1 first; only the place that is due glows, the later ones stay dim
+const loopSlots = (hot = -1) => { const next = LP.placed.indexOf(false); SLOTS4.forEach((S, i) => { if (LP.placed[i] || S.state === 'bad') return; S.set(i !== next ? 'locked' : i === hot ? 'hot' : 'idle'); }); };
+// the way between two places: a pink light trail grows along the road while the material travels from one station to the next
+const ROADPTS = ROAD3.userData.pts, RMS = TER.MS;
+const SLOT_IDX = LOOP_SLOTS.map(([sx, sy]) => { let bi = 0, bd = 9; ROADPTS.forEach(([x, y], i) => { const d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; bi = i; } }); return bi; });
+const TRAIL_M = new THREE.MeshBasicMaterial({ color: '#ff5cb6', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 });
+function roadTrail(seg) { // ribbon over the road from place seg to place seg + 1 (draw range grows with the traveller)
+  const pts = ROADPTS.slice(SLOT_IDX[seg], SLOT_IDX[seg + 1] + 1), W = 0.009, pos = [], idx = [];
+  pts.forEach(([x, y], i) => { const [ax, ay] = pts[Math.max(0, i - 1)], [bx, by] = pts[Math.min(pts.length - 1, i + 1)], tl = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / tl, ny = (bx - ax) / tl;
+    for (const sd of [-1, 1]) pos.push(x * RMS + nx * W * sd, TER.ROADH + 0.0024, -(y * RMS + ny * W * sd)); if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.setDrawRange(0, 0);
+  const m = new THREE.Mesh(geo, TRAIL_M.clone()); m.renderOrder = 5; m.userData.n = pts.length; m.userData.pts = pts; MAPG.add(m); return m;
+}
+const GLOW_T = texN(128, 128, (c, w, h) => { const rg = c.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); rg.addColorStop(0, 'rgba(255,170,220,0.95)'); rg.addColorStop(0.35, 'rgba(255,92,182,0.45)'); rg.addColorStop(1, 'rgba(255,92,182,0)'); c.fillStyle = rg; c.fillRect(0, 0, w, h); });
+const crumpleBall = (r, seed) => { const g = new THREE.IcosahedronGeometry(r, 2), p = g.attributes.position, rnd = seeded(seed); for (let i = 0; i < p.count; i++) { const f = 0.72 + rnd() * 0.42; p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); } g.computeVertexNormals(); return g; };
+const TRAVELLERS = [ // what is on its way between the stations
+  () => { const g = new THREE.Group(), m = lmat4({ color: '#f7f7f4', roughness: 0.9 }); [[0, 0, 0], [0.013, 0.002, 0.006], [-0.011, 0.001, 0.008], [0.004, 0.011, -0.004]].forEach(([x, y, z], i) => { const b = new THREE.Mesh(crumpleBall(0.0105, 40 + i), m); b.position.set(x, y, z); g.add(b); }); return g; }, // used paper towels
+  () => { const g = new THREE.Group(), bag = new THREE.Mesh(crumpleBall(0.02, 7), lmat4({ color: '#eef1f3', roughness: 0.35, transparent: true, opacity: 0.92 })); bag.scale.set(1, 1.25, 1); g.add(bag); const knot = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.014, 10), bag.material); knot.position.y = 0.029; g.add(knot); return g; }, // a full bag of towels
+  () => { const g = new THREE.Group(), b = new THREE.Mesh(roundBox(0.04, 0.03, 0.03, 0.003, 3), lmat4({ map: rep(TX_PLAST, 0.4, 0.3), color: '#efece4', roughness: 0.95 })); g.add(b); for (const x of [-0.011, 0.011]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.0022, 0.0312, 0.0312), lmat4({ color: '#3b5b8c', roughness: 0.5 })); st.position.x = x; g.add(st); } return g; }, // collected paper, pressed to a bale
+  () => { const g = TRAVELLERS[2](); g.scale.setScalar(1.08); return g; }, // the bale on its way to the mill
+];
+const newRoll = () => { const g = new THREE.Group(), roll = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 32), lmat4({ color: '#ffffff', roughness: 0.85 })); g.add(roll);
+  for (const s of [-1, 1]) { const core = new THREE.Mesh(new THREE.CircleGeometry(0.0075, 24), lmat4({ color: '#b48a5a', roughness: 0.9 })); core.position.y = s * 0.0251; core.rotation.x = -s * Math.PI / 2; g.add(core); }
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0203, 0.0203, 0.012, 32, 1, true), lmat4({ color: PINK, roughness: 0.6 })); g.add(band); return g; }; // new hygiene paper with a pink band
+async function loopTravel(seg) { // traveller and light trail from place seg to place seg + 1
+  const tr = roadTrail(seg); LP.trails.push(tr);
+  const obj = TRAVELLERS[seg](), glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_T, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  glow.scale.setScalar(0.09); obj.traverse((o) => { if (o.isMesh) o.castShadow = true; }); MAPG.add(obj); MAPG.add(glow);
+  const curve = new THREE.CatmullRomCurve3(tr.userData.pts.map(([x, y]) => new V3(x * RMS, TER.ROADH + 0.032, -y * RMS))), n = tr.userData.n, s = { t: 0 }, tan = new V3();
+  obj.scale.setScalar(0.01); gsap.to(obj.scale, { x: 1, y: 1, z: 1, duration: 0.35, ease: 'back.out(2)' });
+  await new Promise((res) => gsap.to(s, { t: 1, duration: 2.6, ease: 'sine.inOut', onComplete: res, onUpdate: () => {
+    const p = curve.getPointAt(s.t); curve.getTangentAt(s.t, tan); obj.position.copy(p).add(new V3(0, Math.sin(s.t * Math.PI * 6) * 0.004, 0)); obj.rotation.y = s.t * Math.PI * 1.5;
+    glow.position.copy(p).add(new V3(0, -0.02, 0)); tr.geometry.setDrawRange(0, 6 * Math.floor(s.t * (n - 1))); } }));
+  tr.geometry.setDrawRange(0, Infinity); gsap.to(tr.material, { opacity: 0.55, duration: 0.8 });
+  await new Promise((res) => gsap.to(obj.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.3, ease: 'power2.in', onComplete: res })); MAPG.remove(obj); MAPG.remove(glow); glow.material.dispose();
+}
+function clearTrails() { (LP.trails || []).forEach((m) => { MAPG.remove(m); m.geometry.dispose(); m.material.dispose(); }); LP.trails = []; }
 // ---- the five miniatures (diorama scale): modelled live after the photos, every one on its own little plinth ----
 const MINI_W = 0.15, MINI_G = 0.012; // plinth size and height (the scene stands on y = MINI_G)
 const MM = (c, r = 0.6, o = {}) => lmat4({ color: c, roughness: r, ...o });
@@ -3838,7 +3875,7 @@ const mapView = () => ({ target: b4(3.7, 2.84, 0.76), dir: new V3(0, 0.95, 1).no
 function resetMinis() {
   if (LP.off) LP.off(); LP.placed = [false, false, false, false, false]; LP.drag = null;
   LP.insp = null; LP.rot = null; MINIS.forEach((M) => { gsap.killTweensOf(M.g.position); gsap.killTweensOf(M.g.rotation); gsap.killTweensOf(M.g.scale); M.g.position.copy(M.home); M.g.rotation.set(0, 0, 0); M.g.scale.setScalar(1); const sp = M.g.userData.spin; if (sp) { gsap.killTweensOf(sp.userData); sp.quaternion.identity(); } });
-  SLOTS4.forEach((S) => { S.set('idle'); S.beam.material.opacity = 0; });
+  SLOTS4.forEach((S) => { S.set('idle'); S.beam.material.opacity = 0; }); clearTrails(); loopSlots();
 }
 const slotNear = (p) => { let best = -1, bd = 0.11; LOOP_SLOTS.forEach(([sx, sy], k) => { const c = mapL(sx, sy), d = Math.hypot(p.x - c.x, p.z - c.z); if (d < bd) { bd = d; best = k; } }); return best; };
 async function loopEnter(fly, review = false) {
@@ -3860,7 +3897,7 @@ async function loopEnter(fly, review = false) {
   if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]);
   const plane = new THREE.Plane(), hit = new V3(), LIFT = 0.07;
   const miniAt = () => { for (const M of MINIS) if (!LP.placed[M.k] && ray.intersectObjects(M.meshes, false).length) return M; return null; };
-  const idleSlots = (hot = -1) => SLOTS4.forEach((S, i) => { if (!LP.placed[i] && S.state !== 'bad') S.set(i === hot ? 'hot' : 'idle'); });
+  const idleSlots = loopSlots; idleSlots();
   let press = null;
   const hitOne = (M) => ray.intersectObjects(M.meshes, false).length > 0;
   const inspect = async (M) => { // close look: the figure rises, grows and can be turned freely; "Back" returns to the map
@@ -3914,11 +3951,12 @@ async function loopEnter(fly, review = false) {
     press = null; if (!LP.drag) return; const { M } = LP.drag; LP.drag = null; cvs.style.cursor = 'default'; tip.style.display = 'none';
     const sk = slotNear(M.g.position); idleSlots(); busy = true;
     if (sk < 0) { await goHome(M); busy = false; return; }
-    if (sk !== M.k) { // wrong place: it does not fit, it shakes and goes back to the rim
+    const next = LP.placed.indexOf(false);
+    if (sk !== next || sk !== M.k) { // not due yet (step by step, starting with 1) or the wrong figure: it shakes and goes back to the rim
       const S = SLOTS4[sk], p = slotPos(sk); S.set('bad');
       await new Promise((res) => gsap.timeline({ onComplete: res }).to(M.g.position, { x: p.x, z: p.z, y: p.y + 0.02, duration: 0.16, ease: 'power2.out' }).to(M.g.rotation, { y: 0.12, duration: 0.05, yoyo: true, repeat: 5, ease: 'sine.inOut' }));
-      feedback(T.M4_LOOP_WRONG, [T['M4_LOOP_S' + (sk + 1)]], 'bad');
-      await goHome(M); S.set('idle'); busy = false; return;
+      if (sk !== next) feedback(T.M4_LOOP_ORDER.replace('{n}', next + 1), [], 'bad'); else feedback(T.M4_LOOP_WRONG, [T['M4_LOOP_S' + (sk + 1)]], 'bad');
+      await goHome(M); S.state = 'idle'; loopSlots(); busy = false; return;
     }
     feedback(null);
     const S = SLOTS4[sk], p = slotPos(sk); // it fits: snaps in, the place lights up
@@ -3926,7 +3964,9 @@ async function loopEnter(fly, review = false) {
     LP.placed[sk] = true; S.set('placed');
     gsap.fromTo(S.beam.material, { opacity: 0.55 }, { opacity: 0.12, duration: 1.4, ease: 'power2.out' });
     gsap.fromTo(S.beam.scale, { x: 0.8, z: 0.8, y: 0.2 }, { x: 1, z: 1, y: 1, duration: 0.6, ease: 'power3.out' });
-    showTip(sk, p.clone().add(new V3(0, 0.2, 0))); await sleep(1300); tip.style.display = 'none';
+    showTip(sk, p.clone().add(new V3(0, 0.2, 0)));
+    if (sk > 0) await loopTravel(sk - 1); else await sleep(1300); // the way from the previous station to this one
+    tip.style.display = 'none'; loopSlots(); if (station !== 'maptable') return;
     if (LP.placed.every(Boolean)) {
       LP.off();
       await loopFinale(); if (station !== 'maptable') return;
@@ -3940,14 +3980,21 @@ async function loopEnter(fly, review = false) {
   LP.off = () => { press = null; LP.rot = null; cvs.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); LP.off = null; tip.remove(); cvs.style.cursor = 'default'; };
   if (LP.placed.every(Boolean)) { LP.off(); actions([{ label: T.UI_BACK, onClick: back }]); }
 }
-async function loopFinale() { // a sheet of paper travels the road from 1 to 5 and back to the start: the cycle closes
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.09), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, toneMapped: false }));
-  sheet.rotation.x = -Math.PI / 2; LIVE4.add(sheet);
-  const pts = [0, 1, 2, 3, 4].map((k) => slotPos(k).add(new V3(0, 0.16, 0)));
-  const curve = new THREE.CatmullRomCurve3([...pts, mapL(0.75, -0.05, 0.2), mapL(0.1, 0.9, 0.2)], true);
-  SLOTS4.forEach((S, i) => gsap.to(S.beam.material, { opacity: 0.45, duration: 0.3, delay: 0.5 + i * 0.6, yoyo: true, repeat: 1 }));
-  const s = { t: 0 }; await new Promise((res) => gsap.to(s, { t: 1, duration: 4.6, ease: 'power1.inOut', onUpdate: () => { sheet.position.copy(curve.getPointAt(s.t)); sheet.rotation.z = s.t * Math.PI * 4; }, onComplete: res }));
-  LIVE4.remove(sheet); sheet.geometry.dispose();
+async function loopFinale() { // the cycle closes: a new roll flies in an arc of light from the mill (5) back to the washroom (1), then the whole road glows and every figure pulses once
+  const mp = (k, h) => { const [x, y] = LOOP_SLOTS[k]; return new V3(x * RMS, TER.ROADH + h, -y * RMS); };
+  const a = mp(4, 0.06), b = mp(0, 0.06), mid = a.clone().lerp(b, 0.5); mid.y += 0.42; mid.x += 0.55 * RMS;
+  const curve = new THREE.CatmullRomCurve3([a, a.clone().lerp(mid, 0.45).add(new V3(0, 0.1, 0)), mid, b.clone().lerp(mid, 0.45).add(new V3(0, 0.1, 0)), b]);
+  const TS = 160, RS = 8, tube = new THREE.Mesh(new THREE.TubeGeometry(curve, TS, 0.0032, RS, false), TRAIL_M.clone()); tube.geometry.setDrawRange(0, 0); tube.renderOrder = 5; MAPG.add(tube); LP.trails.push(tube);
+  const roll = newRoll(), glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_T, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); glow.scale.setScalar(0.11); MAPG.add(roll); MAPG.add(glow);
+  roll.scale.setScalar(0.01); gsap.to(roll.scale, { x: 1.4, y: 1.4, z: 1.4, duration: 0.4, ease: 'back.out(2)' });
+  const s = { t: 0 };
+  await new Promise((res) => gsap.to(s, { t: 1, duration: 3.4, ease: 'power1.inOut', onComplete: res, onUpdate: () => { const p = curve.getPointAt(s.t); roll.position.copy(p); glow.position.copy(p); roll.rotation.set(s.t * Math.PI * 2, 0, s.t * Math.PI * 3); tube.geometry.setDrawRange(0, Math.floor(s.t * TS) * RS * 6); } }));
+  tube.geometry.setDrawRange(0, Infinity);
+  await new Promise((res) => gsap.to(roll.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.35, ease: 'power2.in', onComplete: res })); MAPG.remove(roll); MAPG.remove(glow); glow.material.dispose();
+  LP.trails.forEach((m) => gsap.fromTo(m.material, { opacity: 1 }, { opacity: 0.6, duration: 1.4, ease: 'power2.out' })); // the whole road lights up
+  SLOTS4.forEach((S, i) => gsap.to(S.beam.material, { opacity: 0.5, duration: 0.3, delay: i * 0.12, yoyo: true, repeat: 1 }));
+  MINIS.forEach((M, i) => { const sp = M.g.userData.spin; if (sp) gsap.fromTo(sp.scale, { x: 1, y: 1, z: 1 }, { x: 1.12, y: 1.12, z: 1.12, duration: 0.28, delay: 0.1 + i * 0.12, yoyo: true, repeat: 1, ease: 'sine.inOut' }); });
+  await sleep(1400);
 }
 
 // ---------- Station 3: the sales counter – feature becomes benefit, the question comes out of the dispenser ----------
@@ -4146,7 +4193,7 @@ function abortStation() { // review: leave the station at once, whatever it is d
   if (k === 'book') { gsap.killTweensOf(BK); prep = async () => { await sleep(300); await openBook(0); }; }
   if (k === 'hyginity') { removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; }
   if (k === 'counter') { removeTowels(); DSP.tab.visible = true; }
-  if (k === 'maptable') { if (LP.off) LP.off(); LP.drag = null; LP.insp = null; MINIS.forEach((M) => { gsap.killTweensOf(M.g.scale); M.g.scale.setScalar(1); const sp = M.g.userData.spin; if (sp) { gsap.killTweensOf(sp.userData); sp.quaternion.identity(); } if (!LP.placed[M.k]) { gsap.killTweensOf(M.g.position); gsap.killTweensOf(M.g.rotation); M.g.position.copy(M.home); M.g.rotation.set(0, 0, 0); } }); SLOTS4.forEach((S, i) => { if (!LP.placed[i]) S.set('idle'); }); }
+  if (k === 'maptable') { if (LP.off) LP.off(); LP.drag = null; LP.insp = null; MINIS.forEach((M) => { gsap.killTweensOf(M.g.scale); M.g.scale.setScalar(1); const sp = M.g.userData.spin; if (sp) { gsap.killTweensOf(sp.userData); sp.quaternion.identity(); } if (!LP.placed[M.k]) { gsap.killTweensOf(M.g.position); gsap.killTweensOf(M.g.rotation); M.g.position.copy(M.home); M.g.rotation.set(0, 0, 0); } }); loopSlots(); }
   if (k === 'case') EXB_KEYS.forEach((_, i) => liftExhibit(i, false));
   if (k === 'dispwall') swapDispenser(false);
   if (k === 'vitrines') for (let i = 0; i < 4; i++) showSample(i, VT.placed[i], false);

@@ -381,7 +381,7 @@
  "M4_SRV_T5": "Vandalism damage or a lost key? All spare parts, simply available in our shop.",
  "M4_SRV_T6": "The closed-loop solution for paper towels: used paper is collected, returned and turned into new hygiene paper.",
  "M4_LOOP_Q": "The cycle",
- "M4_LOOP_HINT": "Click a figure to look at it closely. Then drag it onto its place on the road.",
+ "M4_LOOP_HINT": "Start with step 1: click a figure to look at it closely, then drag it onto the glowing place on the road.",
  "M4_LOOP_S1": "Paper towels are used in the washroom",
  "M4_LOOP_S2": "They are disposed of separately",
  "M4_LOOP_S3": "Collection in dedicated containers",
@@ -454,5 +454,6 @@
  "M4_LOOP_INSPECT": "Drag sideways to turn the figure, drag down to look at it from above. \"Back\" returns to the map.",
  "M4_LOOP_BACK": "Back",
  "M4_LOOP_CTA_LOOK": "Click to look closer",
- "M4_LOOP_CTA_DRAG": "Drag to place"
+ "M4_LOOP_CTA_DRAG": "Drag to place",
+ "M4_LOOP_ORDER": "Step by step: first place step {n}."
 }
