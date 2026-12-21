@@ -3883,7 +3883,7 @@ const MINI_BUILD = [
     plinth(g, lmat4({ map: rep(TX_ASPH, 1.4, 1.4), roughnessMap: rep(TX_ASPH_R, 1.4, 1.4), bumpMap: rep(TX_ASPH, 1.4, 1.4), bumpScale: 1.4, roughness: 1, envMapIntensity: 0.5 }));
     for (const z of [-0.036, 0.036]) pt(g, new THREE.PlaneGeometry(0.13, 0.0012), lmat4({ color: '#e9e6dc', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1 }), 0, MINI_G + 0.0005, z, -Math.PI / 2).castShadow = false;
     const turn = fitMini(TRUCK_AI, 0.128, Math.PI / 2 + 0.28); turn.position.y = MINI_G + 0.0004; g.add(turn); // cab to the right, a little towards the viewer
-    return g;
+    const big = new THREE.Group(); big.add(g); big.scale.setScalar(1.4); return big; // the truck miniature is shown larger, closer to the washroom and the other scenes
   },
   () => { // 5 new hygiene paper: the paper mill from the aerial photo – halls, tower, silos, chimney with steam, trees, parking, pallets of finished packs
     const g = new THREE.Group();
