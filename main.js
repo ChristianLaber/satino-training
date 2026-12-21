@@ -3747,6 +3747,7 @@ const tiles4 = (src, tint, alpha, grout, gw) => { // 4 x 4 tiles drawn over a ph
   x.globalAlpha = alpha; x.fillStyle = tint; x.fillRect(0, 0, 1024, 1024); x.globalAlpha = 1; x.fillStyle = grout;
   for (let i = 0; i <= 4; i++) { x.fillRect(i * 256 - gw / 2, 0, gw, 1024); x.fillRect(0, i * 256 - gw / 2, 1024, gw); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+const enlarge = (g, s) => { const big = new THREE.Group(); g.scale.setScalar(s); big.add(g); return big; }; // a miniature shown larger (scale on the inner group: the station resets the outer one)
 const fitMini = (src, size, yaw = 0) => { // scaled so its larger footprint side is `size`, standing on y = 0 of a turn group
   const t = src.clone(true), turn = new THREE.Group(); turn.rotation.y = yaw; turn.add(t); const b = new THREE.Box3().setFromObject(t), sz = b.getSize(new V3()), k = size / Math.max(sz.x, sz.z), c = b.getCenter(new V3());
   t.scale.setScalar(k); t.position.set(-c.x * k, -b.min.y * k, -c.z * k); return turn; };
@@ -3781,7 +3782,7 @@ const MINI_BUILD = [
       const b = BIN_AI.clone(true); b.rotation.y = ry; b.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(b); b.scale.multiplyScalar(0.17 * k / (bb.max.y - bb.min.y));
       b.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(b), c = b2.getCenter(new V3()), at = P(bx, by, 0.0716); b.position.add(new V3(at.x - c.x, at.y - b2.min.y, at.z - c.z)); g.add(b);
     }
-    return g;
+    return enlarge(g, 1.6);
   },
   () => { // 3 collection in the backyard: brick wall with door, window and lamp, worn asphalt, the light blue skip full of cardboard and paper (AI model); a real Satino bin in the front corner
     const g = new THREE.Group(), turn = fitMini(YARD_AI, MINI_W), t = turn.children[0], k = t.scale.x; g.add(turn);
@@ -3792,14 +3793,14 @@ const MINI_BUILD = [
     back.castShadow = false;
     const b = BIN_AI.clone(true); b.rotation.y = -0.25; b.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(b); b.scale.multiplyScalar(0.15 * k / (bb.max.y - bb.min.y));
     b.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(b), c = b2.getCenter(new V3()), at = P(0.3, -0.4, 0.0477); b.position.add(new V3(at.x - c.x, at.y - b2.min.y, at.z - c.z)); g.add(b);
-    return g;
+    return enlarge(g, 1.6);
   },
   () => { // 4 transport to WEPA: the WEPA truck (AI 3D model) on a worn asphalt yard with markings
     const g = new THREE.Group();
     plinth(g, lmat4({ map: rep(TX_ASPH, 1.4, 1.4), roughnessMap: rep(TX_ASPH_R, 1.4, 1.4), bumpMap: rep(TX_ASPH, 1.4, 1.4), bumpScale: 1.4, roughness: 1, envMapIntensity: 0.5 }));
     for (const z of [-0.036, 0.036]) pt(g, new THREE.PlaneGeometry(0.13, 0.0012), lmat4({ color: '#e9e6dc', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1 }), 0, MINI_G + 0.0005, z, -Math.PI / 2).castShadow = false;
     const turn = fitMini(TRUCK_AI, 0.128, Math.PI / 2 + 0.28); turn.position.y = MINI_G + 0.0004; g.add(turn); // cab to the right, a little towards the viewer
-    const big = new THREE.Group(); g.scale.setScalar(1.8); big.add(g); return big; // the truck miniature is shown larger, closer to the washroom and the other scenes
+    return enlarge(g, 1.8); // the truck miniature is shown larger, closer to the washroom and the other scenes
   },
   () => { // 5 new hygiene paper: the paper mill from the aerial photo – halls, tower, silos, chimney with steam, trees, parking, pallets of finished packs
     const g = new THREE.Group();
