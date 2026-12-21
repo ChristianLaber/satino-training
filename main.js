@@ -3723,8 +3723,11 @@ async function photoMini(name, { ortho, targetZ, floorZ }) {
   const mapT = await ld('map'); const frames = new Array(72).fill(null); let loading = null;
   const loadFrames = () => loading || (loading = Promise.all(frames.map((_, i) => ld('t' + String(i).padStart(2, '0')).then((t) => { frames[i] = t; }))));
   const g = new THREE.Group(), sz = ortho * MINI_SC;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: mapT, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-  sp.scale.set(sz, sz, 1); sp.position.y = (targetZ - floorZ) * MINI_SC; sp.renderOrder = 6; g.add(sp);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: mapT, transparent: true, depthWrite: false, toneMapped: false }));
+  const baseY = (targetZ - floorZ) * MINI_SC; sp.scale.set(sz, sz, 1); sp.position.y = baseY; sp.renderOrder = 6; g.add(sp);
+  // the image stands in a plane facing the camera; moved a little towards the camera so the table does not cut its lower edge, while people and furniture in front still cover it
+  const toCam = new V3(), inv = new THREE.Matrix4();
+  sp.onBeforeRender = (r, sc, cam) => { cam.getWorldDirection(toCam).negate(); inv.copy(g.matrixWorld).invert(); toCam.transformDirection(inv); sp.position.set(0, baseY, 0).addScaledVector(toCam, 0.14 / g.scale.x); sp.updateMatrixWorld(); };
   const proxy = new THREE.Mesh(new THREE.BoxGeometry(MINI_W, 0.07, MINI_W), new THREE.MeshBasicMaterial({ visible: false })); proxy.position.y = 0.035; g.add(proxy);
   g.userData.photo = { sp, mapT, frames, loadFrames, show: (i) => { if (i === 'map') sp.material.map = mapT; else { const t = frames[((i % 72) + 72) % 72]; if (t) sp.material.map = t; } }, proxy };
   return g;
