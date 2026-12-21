@@ -3799,7 +3799,7 @@ const MINI_BUILD = [
     plinth(g, lmat4({ map: rep(TX_ASPH, 1.4, 1.4), roughnessMap: rep(TX_ASPH_R, 1.4, 1.4), bumpMap: rep(TX_ASPH, 1.4, 1.4), bumpScale: 1.4, roughness: 1, envMapIntensity: 0.5 }));
     for (const z of [-0.036, 0.036]) pt(g, new THREE.PlaneGeometry(0.13, 0.0012), lmat4({ color: '#e9e6dc', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1 }), 0, MINI_G + 0.0005, z, -Math.PI / 2).castShadow = false;
     const turn = fitMini(TRUCK_AI, 0.128, Math.PI / 2 + 0.28); turn.position.y = MINI_G + 0.0004; g.add(turn); // cab to the right, a little towards the viewer
-    const big = new THREE.Group(); big.add(g); big.scale.setScalar(1.4); return big; // the truck miniature is shown larger, closer to the washroom and the other scenes
+    const big = new THREE.Group(); g.scale.setScalar(1.8); big.add(g); return big; // the truck miniature is shown larger, closer to the washroom and the other scenes
   },
   () => { // 5 new hygiene paper: the paper mill from the aerial photo – halls, tower, silos, chimney with steam, trees, parking, pallets of finished packs
     const g = new THREE.Group();
@@ -3864,7 +3864,7 @@ const MINIS = (() => {
   return MINI_BUILD.map((build, k) => {
     const g = finishMini(build());
     if (!g.userData.photo) { const box = new THREE.Box3().setFromObject(g), cy = (box.min.y + box.max.y) / 2, piv = new THREE.Group(); piv.position.y = cy; [...g.children].forEach((o) => { o.position.y -= cy; piv.add(o); }); g.add(piv); g.userData.spin = piv; } // turns about its own centre in the close look
-    const s = order.indexOf(k), a = -2.22 + s * 0.255, R = 0.96, home = new V3(MAP_O.x + R * Math.cos(a), MAP_O.y, MAP_O.z - R * Math.sin(a));
+    const s = order.indexOf(k), a = -2.30 + s * 0.29 + (s > 0 ? 0.04 : 0), R = 0.96, home = new V3(MAP_O.x + R * Math.cos(a), MAP_O.y, MAP_O.z - R * Math.sin(a));
     g.position.copy(home); g.scale.setScalar(MINI_SCALE); LIVE4.add(g);
     const meshes = []; if (g.userData.photo) meshes.push(g.userData.photo.proxy); else g.traverse((o) => { if (o.isMesh) meshes.push(o); });
     // a soft contact shadow under the plinth
