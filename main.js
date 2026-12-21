@@ -3732,45 +3732,23 @@ async function photoMini(name, { ortho, targetZ, floorZ }) {
   g.userData.photo = { sp, mapT, frames, loadFrames, show: (i) => { if (i === 'map') sp.material.map = mapT; else { const t = frames[((i % 72) + 72) % 72]; if (t) sp.material.map = t; } }, proxy };
   return g;
 }
-// the WEPA truck as a real 3D model: AI multi-view reconstruction (Hunyuan3D v3 from the Higgsfield reference sheet), the curtains and rear doors overlaid with the sharp sheet views (tools/ai_truck_fix.py)
-const TRUCK_AI = (await loadModel('models/mini_truck_ai.glb')).scene;
-TRUCK_AI.traverse((o) => { if (!o.isMesh) return; const m = o.material, dec = /^DEC_/.test(m.name);
-  o.material = new THREE.MeshStandardMaterial({ name: m.name, color: m.color, map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, metalnessMap: m.metalnessMap || null,
-    roughness: dec ? 0.8 : m.roughness, metalness: dec ? 0 : m.metalness, envMap: dec ? null : roomEnv4, envMapIntensity: 0.7 }); /* the printed curtains stand a few mm in front of the AI surface; matte, no room reflection */
-  if (m.map) m.map.anisotropy = 8; o.castShadow = true; o.receiveShadow = !dec; });
+// realistic miniatures as real 3D models: AI reconstruction from Chris's Higgsfield reference sheets (Hunyuan3D v3), cleaned in Blender; logos and print are projected from the sharp sheet views (tools/ai_*_fix.py)
+async function aiModel(url) {
+  const root = (await loadModel(url)).scene;
+  root.traverse((o) => { if (!o.isMesh) return; const m = o.material, dec = /^DEC_/.test(m.name), mir = /^MIRROR/.test(m.name);
+    o.material = new THREE.MeshStandardMaterial({ name: m.name, color: m.color, map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, metalnessMap: m.metalnessMap || null,
+      roughness: dec ? 0.8 : mir ? 0.06 : m.roughness, metalness: dec ? 0 : mir ? 0.85 : m.metalness, envMap: dec ? null : roomEnv4, envMapIntensity: mir ? 0.75 : 0.7 }); if (mir) o.material.color.set('#c9d3d8'); /* cool glass tint so the mirror does not read as a peach panel */ /* printed curtains are matte: no room reflection */
+    if (m.map) m.map.anisotropy = 8; o.castShadow = !mir; o.receiveShadow = !dec; });
+  return root;
+}
+const [TRUCK_AI, WASH_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb')]);
+const fitMini = (src, size, yaw = 0) => { // scaled so its larger footprint side is `size`, standing on y = 0 of a turn group
+  const t = src.clone(true), turn = new THREE.Group(); turn.rotation.y = yaw; turn.add(t); const b = new THREE.Box3().setFromObject(t), sz = b.getSize(new V3()), k = size / Math.max(sz.x, sz.z), c = b.getCenter(new V3());
+  t.scale.setScalar(k); t.position.set(-c.x * k, -b.min.y * k, -c.z * k); return turn; };
 const bakedMini = (root, cx) => { const g = new THREE.Group(); root.scale.setScalar(MINI_SC); root.position.set(-cx * MINI_SC, 0.701 * MINI_SC, 0); g.add(root); return g; };
 const MINI_BUILD = [
-  () => { // 1 the washroom: tiled corner, vanity with a basin and tap, mirror, the HYGINITY dispenser, a soap dispenser and the Satino bin
-    const g = new THREE.Group(); plinth(g, lmat4({ map: rep(TX_FLOOR, 1.1, 1.1), normalMap: rep(TX_FLOOR_N, 1.1, 1.1), roughness: 0.28, envMapIntensity: 0.9 }));
-    const wallT = tileTex([246, 246, 243], '#cfd2d2', 6, 12, true, 4), wallM = lmat4({ map: rep(TX_WTILE, 1.1, 0.9), normalMap: rep(TX_WTILE_N, 1.1, 0.9), roughness: 0.18, envMapIntensity: 1 }), H = 0.115, y0 = MINI_G, half = MINI_W / 2 - 0.003;
-    pt(g, BX(MINI_W - 0.006, H, 0.006), wallM, 0, y0 + H / 2, -half + 0.003);
-    pt(g, BX(0.006, H, MINI_W - 0.006), wallM, -half + 0.003, y0 + H / 2, 0);
-    const cap = MM('#c9ccce', 0.4); pt(g, BX(MINI_W - 0.004, 0.003, 0.008), cap, 0, y0 + H, -half + 0.003); pt(g, BX(0.008, 0.003, MINI_W - 0.004), cap, -half + 0.003, y0 + H, 0);
-    // vanity
-    const vx = 0.018, vz = -half + 0.006 + 0.021;
-    pt(g, RB(0.088, 0.024, 0.04, 0.002), triMat(TX_WOOD, TX_WHITE, { tint: '#c9b8a6', scale: 14, r: 0.5, m: 0, bump: 0.4, dirt: 0 }), vx, y0 + 0.036, vz); // wooden cabinet, wall hung
-    pt(g, BX(0.0005, 0.02, 0.001), MM('#2e2216', 0.6), vx, y0 + 0.036, vz + 0.0202); // door gap
-    for (const s of [-1, 1]) pt(g, RB(0.012, 0.0016, 0.002, 0.0007, 2), MM('#d8dbdd', 0.2, { metalness: 1 }), vx + s * 0.012, y0 + 0.044, vz + 0.0212);
-    pt(g, RB(0.092, 0.005, 0.043, 0.0015), triMat(TX_CONC, TX_WHITE, { tint: '#f4efe6', scale: 9, r: 0.25, m: 0, bump: 0.15, dirt: 0 }), vx, y0 + 0.0505, vz + 0.0005); // stone top
-    const bowl = new THREE.LatheGeometry([[0, 0], [0.011, 0], [0.0155, 0.003], [0.017, 0.0085], [0.0163, 0.009], [0.0148, 0.0042], [0.0102, 0.0014], [0, 0.0014]].map(([a, b]) => new THREE.Vector2(a, b)), 40);
-    const bw = pt(g, bowl, HYM_BASE.ceramic.clone(), vx, y0 + 0.053, vz + 0.003); bw.scale.set(1.25, 1, 0.9); bw.material.envMap = roomEnv4;
-    const chrome = Object.assign(HYM_BASE.chrome.clone(), { envMap: roomEnv4 });
-    pt(g, CY(0.0016, 0.0019, 0.012, 16), chrome, vx, y0 + 0.059, vz - 0.014);
-    pt(g, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(0, 0, 0), new V3(0, 0.006, 0), new V3(0, 0.004, 0.011)), 12, 0.0011, 8), chrome, vx, y0 + 0.065, vz - 0.014);
-    pt(g, BX(0.0012, 0.0012, 0.007), chrome, vx, y0 + 0.066, vz - 0.016, 0.5, 0, 0);
-    // mirror with a light strip
-    pt(g, RB(0.07, 0.042, 0.003, 0.0015), MM('#2a2c2f', 0.4), vx, y0 + 0.087, -half + 0.0075);
-    pt(g, new THREE.PlaneGeometry(0.066, 0.038), new THREE.MeshPhysicalMaterial({ map: texN(256, 148, (c, w, h) => { const lg = c.createLinearGradient(0, 0, w, h); lg.addColorStop(0, '#e9eef0'); lg.addColorStop(0.5, '#c9d3d8'); lg.addColorStop(1, '#eef2f3'); c.fillStyle = lg; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.moveTo(w * 0.2, 0); c.lineTo(w * 0.34, 0); c.lineTo(w * 0.14, h); c.lineTo(w * 0.0, h); c.fill(); c.beginPath(); c.moveTo(w * 0.42, 0); c.lineTo(w * 0.47, 0); c.lineTo(w * 0.27, h); c.lineTo(w * 0.22, h); c.fill(); c.fillStyle = 'rgba(120,130,135,0.35)'; c.fillRect(0, h * 0.72, w, h * 0.28); }), roughness: 0.05, clearcoat: 1, envMap: roomEnv4, envMapIntensity: 0.6 }), vx, y0 + 0.087, -half + 0.0092);
-    pt(g, RB(0.05, 0.0025, 0.004, 0.001), new THREE.MeshStandardMaterial({ color: '#fffaf0', emissive: '#fff1d6', emissiveIntensity: 1.2 }), vx, y0 + 0.1095, -half + 0.008);
-    // HYGINITY on the left wall, the bin below it, soap dispenser on the back wall
-    const HYm = hyginity('R2'); HYm.g.scale.setScalar(0.085); HYm.g.rotation.y = Math.PI / 2; HYm.g.position.set(-half + 0.006, y0 + 0.078, -0.012); g.add(HYm.g);
-    HYm.g.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material.envMap) o.material.envMap = roomEnv4; } });
-    hySheet(0.2, 0.06, HYm.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, 0.13, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnv4 }));
-    const bin = satinoBin(0.042); bin.rotation.y = Math.PI / 2; bin.position.set(-half + 0.016, y0, -0.012); g.add(bin);
-    const SO = hyginity('SOAP'); SO.g.scale.setScalar(0.085); SO.g.position.set(-0.032, y0 + 0.08, -half + 0.006); g.add(SO.g); SO.g.traverse((o) => { if (o.isMesh && o.material.envMap) o.material.envMap = roomEnv4; });
-    // a used towel on its way into the bin
-    const used = pt(g, new THREE.IcosahedronGeometry(0.0045, 1), MM('#f4f1ea', 0.95), -half + 0.022, y0 + 0.0465, -0.004); used.scale.set(1.2, 0.7, 1);
-    return g;
+  () => { // 1 the washroom: tiled corner with vanity, basin and tap, mirror, the black paper towel dispenser, soap dispenser and bin (AI model with its own base)
+    const g = new THREE.Group(); g.add(fitMini(WASH_AI, MINI_W)); return g;
   },
   () => { // 2 separate disposal: the waste hall – corrugated walls, roof, two 1100-litre containers (blue lid: paper towels only), Satino bins with used towels
     const g = new THREE.Group(); plinth(g, lmat4({ map: rep(TX_CONC, 0.8, 0.8), normalMap: rep(TX_CONC_N, 0.8, 0.8), roughness: 0.85, envMapIntensity: 0.5 }));
@@ -3904,9 +3882,7 @@ const MINI_BUILD = [
     const g = new THREE.Group();
     plinth(g, lmat4({ map: rep(TX_ASPH, 1.4, 1.4), roughnessMap: rep(TX_ASPH_R, 1.4, 1.4), bumpMap: rep(TX_ASPH, 1.4, 1.4), bumpScale: 1.4, roughness: 1, envMapIntensity: 0.5 }));
     for (const z of [-0.036, 0.036]) pt(g, new THREE.PlaneGeometry(0.13, 0.0012), lmat4({ color: '#e9e6dc', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1 }), 0, MINI_G + 0.0005, z, -Math.PI / 2).castShadow = false;
-    const t = TRUCK_AI.clone(true), b = new THREE.Box3().setFromObject(t), sz = b.getSize(new V3()), k = 0.128 / Math.max(sz.x, sz.z);
-    t.scale.setScalar(k); const c = b.getCenter(new V3()); t.position.set(-c.x * k, MINI_G + 0.0004 - b.min.y * k, -c.z * k);
-    const turn = new THREE.Group(); turn.rotation.y = Math.PI / 2 + 0.28; turn.add(t); g.add(turn); // cab to the right, a little towards the viewer
+    const turn = fitMini(TRUCK_AI, 0.128, Math.PI / 2 + 0.28); turn.position.y = MINI_G + 0.0004; g.add(turn); // cab to the right, a little towards the viewer
     return g;
   },
   () => { // 5 new hygiene paper: the paper mill from the aerial photo – halls, tower, silos, chimney with steam, trees, parking, pallets of finished packs
@@ -3977,7 +3953,8 @@ const MINIS = (() => {
     const meshes = []; if (g.userData.photo) meshes.push(g.userData.photo.proxy); else g.traverse((o) => { if (o.isMesh) meshes.push(o); });
     // a soft contact shadow under the plinth
     const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0.7 })); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.0006; if (!g.userData.photo) g.add(cs);
-    return { g, home, meshes, k };
+    const r = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere()).radius; // close-look framing follows the figure's size
+    return { g, home, meshes, k, r };
   });
 })();
 const mapView = () => ({ target: b4(3.7, 2.84, 0.76), dir: new V3(0, 0.95, 1).normalize(), up: UP, dist: 24, fov: fovFor(2.3) });
@@ -4015,7 +3992,7 @@ async function loopEnter(fly, review = false) {
     if (ph) { ph.loadFrames().then(() => { if (LP.insp === M) ph.show(LP.frame = 0); }); gsap.to(M.g.position, { y: M.home.y + 0.06, duration: 0.6, ease: 'power2.out' }); }
     else { gsap.to(M.g.position, { y: M.home.y + 0.08, duration: 0.6, ease: 'power2.out' }); gsap.to(M.g.scale, { x: 1.6, y: 1.6, z: 1.6, duration: 0.6, ease: 'power2.out' }); }
     const c = LIVE4.localToWorld(M.home.clone().add(new V3(0, ph ? 0.06 + ph.sp.position.y : 0.08 + 1.6 * M.g.userData.spin.position.y, 0)));
-    await flyTo({ target: c, dir: ph ? new V3(0, Math.tan(25 * Math.PI / 180), 1).normalize() : new V3(0, 0.5, 1).normalize(), up: UP, dist: 24, fov: fovFor(ph ? 0.34 : 0.44) }, 1.0); // from the side, a little above if (station !== 'maptable') return;
+    await flyTo({ target: c, dir: ph ? new V3(0, Math.tan(25 * Math.PI / 180), 1).normalize() : new V3(0, 0.5, 1).normalize(), up: UP, dist: 24, fov: fovFor(ph ? 0.34 : Math.max(0.44, 4.0 * (M.r || 0.11))) }, 1.0); // from the side, a little above if (station !== 'maptable') return;
     hint(T.M4_LOOP_Q, T.M4_LOOP_INSPECT); actions([{ label: T.M4_LOOP_BACK, onClick: uninspect }]); busy = false;
   };
   const uninspect = async () => {
