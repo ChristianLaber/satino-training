@@ -705,7 +705,7 @@ function clearMutedSubs() { mutedLines.length = 0; clearTimeout(mutedTimer); $('
 // for their reading time instead of playing the old audio. Remove an id here as soon as its new mp3 is in audio/.
 const PENDING_AUDIO = new Set([]); // all re-worded lines are recorded (Dec 2026)
 // lines whose text already stands on a card on the screen: until their recording is in audio/, nothing is played (no doubled subtitle). Remove an id here as soon as its mp3 is there.
-const NOT_RECORDED = new Set([1, 2, 3, 4, 5, 6].map((k) => 'M4_SRV_T' + k));
+const NOT_RECORDED = new Set([]);
 function narrate(id) {
   if (stale()) return new Promise(() => {}); // the station was left: its chain stops here
   return new Promise((res) => {
@@ -878,8 +878,9 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const floorPlane = new THREE.Plane(new V3(0, 1, 0), 0);
 function setNdc(e) { const [x, y] = ptStage(e.clientX, e.clientY); ndc.set((x / 1920) * 2 - 1, -(y / 1080) * 2 + 1); ray.setFromCamera(ndc, mode === 'choose' ? STAGE.cam : camera); }
 function hitObject() {
-  for (const k of ORDER) { const h = ray.intersectObjects(OBJ[k].meshes, true); if (h.length) return { k, d: h[0].distance }; }
-  return null;
+  let best = null; // the object in front wins, not the first one in the order of the room
+  for (const k of ORDER) { const h = ray.intersectObjects(OBJ[k].meshes, true); if (h.length && (!best || h[0].distance < best.d)) best = { k, d: h[0].distance }; }
+  return best;
 }
 let downAt = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
@@ -3258,7 +3259,7 @@ const ENV_BOX_4 = { min: new V3(C4, Y4, -6), max: new V3(C4 + 8, Y4 + 3, 0), pos
 const N4 = {};
 SURF.M_map_top = { r: 0.3, env: 0.5 };
 const SRV_NAMES = [1, 2, 3, 4, 5, 6].map((k) => T['M4_SRV_N' + k]);
-const srvLabelTex = (k) => canvasTex(500, 160, (g, w, h) => { g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.font = '700 46px "Restart Hard"'; g.fillText('0' + k, 28, 98); g.fillStyle = '#2b2b2b'; g.font = '600 34px "Restart Hard"'; wrapText(g, SRV_NAMES[k - 1], 108, 70, w - 130, 40); }, true);
+const srvLabelTex = (k) => canvasTex(500, 160, (g, w, h) => { g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.font = '700 58px "Restart Hard"'; g.fillText('0' + k, 26, 98); g.fillStyle = '#2b2b2b'; g.font = '700 50px "Restart Hard"'; wrapText(g, SRV_NAMES[k - 1], 122, 68, w - 140, 54); }, true);
 const ch4Tex = canvasTex(1420, 780, (g, w, h) => {
   g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h);
   g.fillStyle = PINK; g.font = '700 54px "Restart Hard"'; g.fillText(T.M4_CH_T.toUpperCase(), 90, 190);
@@ -3304,69 +3305,38 @@ const PODS = SRV_X.map((x, i) => {
   return { g, item, up: false };
 });
 const podMeshes = PODS.map((P) => { const out = []; P.g.traverse((o) => { if (o.isMesh) out.push(o); }); return out; });
-// the six objects (modelled live; mostly glossy or they move)
-(() => {
-  const white = lmat4({ color: '#f4f2ee', roughness: 0.35 }), metal = lmat4({ color: '#c9ccd1', metalness: 1, roughness: 0.22, envMapIntensity: 1.2 }), dark = lmat4({ color: '#22252a', roughness: 0.35 });
-  const add = (P, geo, mt, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mt); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); P.item.add(m); return m; };
-  // 1 holistic concepts: an open presentation folder with printed pages (dispenser, paper, service)
-  const pageTex = canvasTex(512, 360, (g, w, h) => {
-    g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, w, h); g.fillStyle = PINK; g.fillRect(0, 0, w, 54); g.fillStyle = '#fff'; g.font = '700 30px "Restart Hard"'; g.fillText('Satino concept', 22, 37);
-    const icons = [['Dispenser', '#1d1d1b'], ['Paper', '#d8c3a0'], ['Service', PINK]];
-    icons.forEach(([t, c], k) => { const x = 40 + k * 158; g.fillStyle = c; g.beginPath(); g.roundRect(x, 92, 120, 150, 14); g.fill(); g.fillStyle = '#2b2b2b'; g.font = '600 26px "Restart Hard"'; g.fillText(t, x + 6, 290); });
-    g.fillStyle = '#e2dcd2'; g.fillRect(40, 314, 420, 10);
-  }, true);
-  const P1 = PODS[0];
-  const cover = lmat4({ color: '#1d1d1b', roughness: 0.4 });
-  add(P1, new THREE.BoxGeometry(0.2, 0.008, 0.28), cover, -0.1, 0.004, 0, 0, 0, 0.06);
-  add(P1, new THREE.BoxGeometry(0.2, 0.008, 0.28), cover, 0.1, 0.004, 0, 0, 0, -0.06);
-  add(P1, new THREE.PlaneGeometry(0.185, 0.26), lmat4({ map: pageTex, roughness: 0.8 }), -0.098, 0.0105, 0, -Math.PI / 2, 0, 0.06);
-  add(P1, new THREE.PlaneGeometry(0.185, 0.26), lmat4({ map: pageTex, roughness: 0.8 }), 0.098, 0.0105, 0, -Math.PI / 2, 0, -0.06);
-  P1.item.rotation.set(0, 0.25, 0); P1.item.scale.setScalar(1.4);
-  // 2 hygiene consulting: a laboratory microscope
-  const P2 = PODS[1];
-  add(P2, roundBox(0.2, 0.03, 0.24, 0.01, 6), white, 0, 0.015, 0);
-  const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V3(0, 0.03, -0.08), new V3(0, 0.26, -0.12), new V3(0, 0.32, 0.0)), 24, 0.022, 14), white); P2.item.add(arm);
-  add(P2, roundBox(0.12, 0.012, 0.12, 0.004, 4), dark, 0, 0.12, 0.02);
-  add(P2, new THREE.CylinderGeometry(0.012, 0.012, 0.11, 18), metal, 0, 0.29, 0.02, 0.35, 0, 0);
-  add(P2, new THREE.CylinderGeometry(0.035, 0.035, 0.05, 24), dark, 0, 0.33, 0.0);
-  [0, 1, 2].forEach((k) => add(P2, new THREE.CylinderGeometry(0.009, 0.007, 0.06, 12), metal, Math.cos(k * 2.1) * 0.022, 0.28, 0.01 + Math.sin(k * 2.1) * 0.022));
-  add(P2, new THREE.CylinderGeometry(0.016, 0.018, 0.12, 18), dark, 0, 0.4, -0.04, -0.6, 0, 0);
-  add(P2, new THREE.CylinderGeometry(0.02, 0.02, 0.025, 18), metal, 0, 0.45, -0.075, -0.6, 0, 0);
-  add(P2, new THREE.CylinderGeometry(0.03, 0.03, 0.02, 24), metal, 0.05, 0.12, -0.09, 0, 0, Math.PI / 2);
-  // 3 industry knowledge: a chef's hat and a wooden spoon
-  const P3 = PODS[2], cloth = lmat4({ color: '#ffffff', roughness: 0.9 });
-  add(P3, new THREE.CylinderGeometry(0.1, 0.1, 0.09, 40, 1, true), cloth, 0, 0.045, 0).material.side = THREE.DoubleSide;
-  const puff = new THREE.Mesh(lumpy(new THREE.SphereGeometry(0.13, 40, 24), 0.03, 14), cloth); puff.scale.set(1, 0.75, 1); puff.position.y = 0.16; P3.item.add(puff);
-  const wood = lmat4({ map: TX.oak_albedo || null, color: '#c89d6a', roughness: 0.6 });
-  const bowl = add(P3, new THREE.SphereGeometry(0.035, 20, 14), wood, 0.17, 0.012, 0.06); bowl.scale.set(1, 0.35, 1.35);
-  add(P3, new THREE.CylinderGeometry(0.008, 0.01, 0.24, 12), wood, 0.17, 0.012, -0.08, Math.PI / 2, 0, 0);
-  // 4 installation service: an open toolbox with a screwdriver and a wrench
-  const P4 = PODS[3], box = lmat4({ color: '#3a3d43', roughness: 0.45 }), red = lmat4({ color: PINK, roughness: 0.4 });
-  add(P4, roundBox(0.32, 0.12, 0.17, 0.01, 6), box, 0, 0.06, 0);
-  add(P4, roundBox(0.32, 0.01, 0.17, 0.004, 4), box, 0, 0.2, -0.13, -1.25, 0, 0);
-  add(P4, roundBox(0.3, 0.02, 0.15, 0.004, 4), dark, 0, 0.11, 0);
-  add(P4, new THREE.CylinderGeometry(0.014, 0.014, 0.09, 16), red, -0.06, 0.135, 0.02, 0, 0, Math.PI / 2 - 0.15);
-  add(P4, new THREE.CylinderGeometry(0.004, 0.004, 0.1, 10), metal, 0.03, 0.128, 0.035, 0, 0, Math.PI / 2 - 0.15);
-  add(P4, roundBox(0.16, 0.012, 0.025, 0.004, 4), metal, 0.03, 0.13, -0.035, 0, 0.3, 0);
-  add(P4, roundBox(0.06, 0.03, 0.03, 0.006, 4), metal, 0.115, 0.14, -0.06, 0, 0.3, 0);
-  // 5 spare parts shop: a HYGINITY dispenser taken apart, with its key
-  const P5 = PODS[4], parts = { body: new THREE.Group(), front: new THREE.Group(), paper: new THREE.Group() };
-  const H5 = hyginity('S', parts); P5.item.add(parts.body, parts.front);
-  [parts.body, parts.front].forEach((p) => { p.scale.setScalar(0.62); p.rotation.x = -Math.PI / 2 + 0.25; });
-  parts.body.position.set(-0.09, 0.08, -0.02); parts.front.position.set(0.1, 0.06, 0.05); parts.front.rotation.z = -0.25;
-  parts.body.traverse((o) => { if (o.material?.envMap) o.material.envMap = roomEnv4; }); parts.front.traverse((o) => { if (o.material?.envMap) o.material.envMap = roomEnv4; });
-  add(P5, roundBox(0.07, 0.008, 0.025, 0.004, 4), metal, 0.12, 0.006, -0.16, 0, 0.5, 0);
-  add(P5, new THREE.TorusGeometry(0.018, 0.005, 8, 20), metal, 0.155, 0.006, -0.19, Math.PI / 2, 0, 0);
-  // 6 Satino Services: the Satino collection bin (AI model from Chris's product photo) is put on its podium further down, once the AI models are loaded
-})();
-const podView = (i) => sideView(b4(SRV_X[i], SRV_Y, POD_H + 0.1), new V3(0.12, 0.38, 1), 0.85, 0.24);
-const srvView = () => ({ target: b4(3.15, 5.0, 1.12), dir: new V3(0, 0.62, 1).normalize(), up: UP, dist: 24, fov: fovFor(3.45) });
-const SV = { opened: new Set() };
+// the six photoreal objects (AI models from reference sheets) are put on their podiums further down, once aiModel is defined
+const LAMP_POOL = canvasTex(256, 256, (g, w, h) => { const q = g.createRadialGradient(w / 2, h * 0.52, 0, w / 2, h * 0.52, w / 2); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.45, 'rgba(255,255,255,0.62)'); q.addColorStop(0.8, 'rgba(255,255,255,0.13)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }, true);
+const LAMP_BEAM = canvasTex(8, 256, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(255,255,255,0.9)'); q.addColorStop(0.35, 'rgba(255,255,255,0.3)'); q.addColorStop(0.68, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }, true); // fades out before it reaches the wall, so no edge shows
+const podView = (i) => sideView(b4(SRV_X[i], SRV_Y, POD_H + 0.14), new V3(0.12, 0.38, 1), 0.85, 0.24);
+const srvView = () => ({ target: b4(3.15, 5.0, 1.27), dir: new V3(0, 0.62, 1).normalize(), up: UP, dist: 24, fov: fovFor(3.45) });
+const SV = { opened: new Set(), heard: new Set() };
+// each service has its spotlight on the track: once its text has been heard, the lamp warms up and lights the sign on the wall
+const LAMPS = [1, 2, 3, 4, 5, 6].map((k) => {
+  const sign = N4[`SRV_label_${k}_print`], spot = N4['SRV_spot_' + k], g = new THREE.Group(); scene.add(g);
+  const c = new THREE.Box3().setFromObject(sign).getCenter(new V3()), from = new THREE.Box3().setFromObject(spot).getCenter(new V3());
+  sign.material = sign.material.clone(); sign.material.onBeforeCompile = (sh, r) => { patchBaked.call(sign.material, sh, r); textBias(sh, sign.material); }; const base = sign.material.color.clone();
+  sign.material.emissiveMap = sign.material.map; sign.material.emissive = new THREE.Color('#fff1dc'); sign.material.emissiveIntensity = 0;
+  const add = (o) => Object.assign(o, { transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.0), new THREE.MeshBasicMaterial(add({ map: LAMP_POOL, color: '#ffe3bd' }))); pool.position.set(c.x, c.y - 0.03, c.z + 0.004); pool.renderOrder = 2; g.add(pool); // pool of light on the wall around the sign
+  const dir = c.clone().add(new V3(0, 0.06, 0)).sub(from), len = dir.length(), cone = new THREE.CylinderGeometry(0.045, 0.3, len, 40, 1, true); cone.translate(0, -len / 2, 0);
+  const beam = new THREE.Mesh(cone, new THREE.MeshBasicMaterial(add({ map: LAMP_BEAM, color: '#ffe9cb', side: THREE.DoubleSide }))); beam.position.copy(from); beam.quaternion.setFromUnitVectors(new V3(0, -1, 0), dir.clone().normalize()); g.add(beam);
+  const lens = new THREE.Sprite(new THREE.SpriteMaterial(add({ map: LAMP_POOL, color: '#fff0d8' }))); lens.scale.setScalar(0.34); lens.position.copy(from).addScaledVector(dir.clone().normalize(), 0.09); g.add(lens);
+  g.visible = false; const st = { v: 0 };
+  const set = (v) => { st.v = v; g.visible = v > 0.002; pool.material.opacity = 0.5 * v; beam.material.opacity = 0.2 * v; lens.material.opacity = 0.95 * v; sign.material.emissiveIntensity = 0.45 * v; const warm = 1 - v; pool.material.color.setRGB(1, 0.89 - 0.12 * warm, 0.74 - 0.25 * warm); };
+  return { on: false, st, set };
+});
+function lamp(i, on, now = false) { // warms up like a real lamp, never pops
+  const L = LAMPS[i]; if (L.on === on && !now) return; L.on = on; gsap.killTweensOf(L.st);
+  if (now) { L.set(on ? 1 : 0); return; }
+  if (on) gsap.timeline().to(L.st, { v: 0.45, duration: 0.6, ease: 'power2.in', onUpdate: () => L.set(L.st.v) }).to(L.st, { v: 1, duration: 0.5, ease: 'sine.out', onUpdate: () => L.set(L.st.v) });
+  else gsap.to(L.st, { v: 0, duration: 0.7, ease: 'power2.out', onUpdate: () => L.set(L.st.v) });
+}
 function raisePod(i, dur = 1.4) {
   const P = PODS[i]; P.g.visible = true; P.up = true;
   return new Promise((res) => gsap.to(P.g.position, { y: 0, duration: dur, ease: 'power2.out', onComplete: res }));
 }
-function lowerPods() { PODS.forEach((P) => { gsap.killTweensOf(P.g.position); P.g.position.y = -POD_H - 0.02; P.g.visible = false; P.up = false; P.item.rotation.y = 0; }); }
+function lowerPods() { PODS.forEach((P) => { gsap.killTweensOf(P.g.position); P.g.position.y = -POD_H - 0.02; P.g.visible = false; P.up = false; P.item.rotation.y = 0; }); SV.heard.clear(); LAMPS.forEach((_, i) => lamp(i, false, true)); }
 async function srvEnter(fly, review = false) {
   await fly; if (station !== 'services') return;
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side';
@@ -3375,30 +3345,37 @@ async function srvEnter(fly, review = false) {
   hint(T.M4_SRV_Q, T.M4_SRV_HINT);
   const badge = el('div', 'm4num'); closeUI.append(badge);
   const placeBadge = (i) => { const [x, y] = toStage(b4(SRV_X[i], SRV_Y - 0.28, POD_H + 0.35)); Object.assign(badge.style, { left: x + 'px', top: y + 'px', display: 'flex' }); badge.textContent = String(i + 1); };
+  // every service that was heard gets a small speaker badge on its podium: click it (or the sign on the wall) to listen again
+  const again = PODS.map((_, i) => { const b = el('div', 'm4again'); b.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/></svg>'; closeUI.append(b); return b; });
+  const badges = (show) => again.forEach((b, i) => { const on = show && SV.heard.has(i); b.style.display = on ? 'flex' : 'none'; if (on) { const [x, y] = toStage(b4(SRV_X[i], SRV_Y - 0.285, POD_H - 0.42)); Object.assign(b.style, { left: x + 'px', top: y + 'px' }); } });
   let next = SV.opened.size, busy = true;
+  SV.heard.forEach((i) => lamp(i, true)); badges(true);
   for (let i = 0; i < next; i++) if (!PODS[i].up) { PODS[i].g.visible = true; PODS[i].g.position.y = 0; PODS[i].up = true; }
   const intro = narrate('M4_SRV_01'); // also when a finished station is opened again
   if (next < 6) { await raisePod(next); if (station !== 'services') return; }
   if (!review) await intro; if (station !== 'services') return;
   busy = false; if (next < 6) placeBadge(next);
-  const hit = () => { for (let i = 0; i < 6; i++) if (PODS[i].up && ray.intersectObjects(podMeshes[i], false).length) return i; return -1; };
+  const hit = () => { let best = -1, d = 1e9; for (let i = 0; i < 6; i++) { if (!PODS[i].up) continue; const h = ray.intersectObjects([...podMeshes[i], N4[`SRV_label_${i + 1}_print`]], false); if (h.length && h[0].distance < d) { d = h[0].distance; best = i; } } return best; };
   closeHover = () => { const i = busy ? -1 : hit(); return i >= 0 && (i === next || SV.opened.has(i)); };
   closeClick = async () => {
     const i = hit(); if (busy || i < 0 || (i !== next && !SV.opened.has(i))) return;
-    busy = true; badge.style.display = 'none'; feedback(null);
+    busy = true; badge.style.display = 'none'; badges(false); actions([]); stopNarration(); feedback(null);
     await flyTo(podView(i), 1.1); if (station !== 'services') return;
     const spin = gsap.to(PODS[i].item.rotation, { y: '+=' + Math.PI * 2, duration: 14, ease: 'none', repeat: -1 });
     const card = el('div', 'm4card'); card.append(el('small', null, `0${i + 1} · ${T.M4_SRV_SVC}`), el('h3', null, SRV_NAMES[i]), el('p', null, T['M4_SRV_T' + (i + 1)])); closeUI.append(card);
     gsap.fromTo(card, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power2.out' });
     SV.opened.add(i); hint(T.M4_SRV_Q, left());
-    const said = 'M4_SRV_T' + (i + 1); if (!NOT_RECORDED.has(said)) { await narrate(said); if (station !== 'services') return; } // the speaker reads the card, then it goes on
-    actions([{ label: i < 5 && i === next ? T.M4_SRV_NEXT : T.M4_SRV_BACK, onClick: async () => {
+const said = 'M4_SRV_T' + (i + 1), first = !SV.heard.has(i), talk = NOT_RECORDED.has(said) ? sleep(2500) : narrate(said); // the speaker reads the card
+    if (first) { await talk; if (station !== 'services') return; } // listening again can be left at any time
+    SV.heard.add(i);
+    actions([{ label: next < 6 && i === next && i < 5 ? T.M4_SRV_NEXT : T.M4_SRV_BACK, onClick: async () => {
       actions([]); stopNarration(); spin.kill(); gsap.to(PODS[i].item.rotation, { y: 0, duration: 0.6 }); card.remove();
       await flyTo(srvView(), 1.1); if (station !== 'services') return;
-      if (i === next) next++;
+      lamp(i, true); badges(true); // back in the overview: the lamp of this service warms up and lights its sign
+      if (i === next) { next++; await sleep(700); if (station !== 'services') return; }
       if (next < 6 && !PODS[next].up) { await raisePod(next); if (station !== 'services') return; }
-      if (next < 6) { placeBadge(next); busy = false; return; }
-      if (!review && !SV.finished) { SV.finished = true; await narrate('M4_SRV_02'); if (station !== 'services') return; }
+      if (next < 6) { placeBadge(next); hint(T.M4_SRV_Q, left()); busy = false; return; }
+      if (!review && !SV.finished) { SV.finished = true; busy = false; const end = narrate('M4_SRV_02'); await end; if (station !== 'services' || busy) return; }
       busy = false; actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
     } }]);
   };
@@ -3784,8 +3761,19 @@ async function aiModel(url) {
   return root;
 }
 const [TRUCK_AI, WASH_AI, BIN_AI, HALL_AI, YARD_AI, MILL_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb'), aiModel('models/mini_hall_ai.glb'), aiModel('models/mini_yard_ai.glb'), aiModel('models/mini_mill_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
-{ const bin = BIN_AI.clone(true), bb = new THREE.Box3().setFromObject(bin), sz = bb.getSize(new V3()), c = bb.getCenter(new V3()), k = 0.4 / sz.y, P6 = PODS[5]; // stele 6: the real Satino bin, 40 cm high, standing on the podium
-  const hold = new THREE.Group(); bin.position.sub(new V3(c.x, bb.min.y, c.z)); hold.add(bin); hold.scale.setScalar(k); P6.item.add(hold); hold.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; podMeshes[5].push(o); } }); }
+// the objects on the six podiums: photoreal models (Higgsfield reference sheet -> Tripo H3.1), the bin from the product photo; size = the largest side in metres
+const POD_AI = await Promise.all(['pod_case', 'pod_micro', 'pod_hat', 'pod_tools', 'pod_parts'].map((n) => aiModel(`models/${n}.glb`)));
+{ // the spare parts: the taken-off front cover is the live HYGINITY front (built from the product photos, with the real Satino logo), standing in front of the open housing
+  const parts = { body: new THREE.Group(), front: new THREE.Group(), paper: new THREE.Group() }; hyginity('S', parts); const f = parts.front, wrap = new THREE.Group();
+  f.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = roomEnv4; } });
+  const b = new THREE.Box3().setFromObject(f), c = b.getCenter(new V3()); f.position.set(-c.x, -b.min.y, -c.z); wrap.add(f); wrap.scale.setScalar(1.35); wrap.rotation.set(0, Math.PI / 2, 0); wrap.position.set(0.37, -0.297, 0.152); POD_AI[4].add(wrap); }
+[[POD_AI[0], 0.39, -Math.PI / 2 + 0.3], [POD_AI[1], 0.46, Math.PI / 2 + 0.75], [POD_AI[2], 0.4, -Math.PI / 2 + 0.1], [POD_AI[3], 0.46, -Math.PI / 2 + 0.3], [POD_AI[4], 0.43, -Math.PI / 2 + 0.45], [BIN_AI.clone(true), 0.4, 0.35]].forEach(([src, size, yaw], i) => {
+  const turn = new THREE.Group(), hold = new THREE.Group(), bb = new THREE.Box3().setFromObject(src), sz = bb.getSize(new V3()), c = bb.getCenter(new V3());
+  src.position.sub(new V3(c.x, bb.min.y, c.z)); turn.add(src); turn.rotation.y = yaw; hold.add(turn); hold.scale.setScalar(size / Math.max(sz.x, sz.y, sz.z)); PODS[i].item.add(hold);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0.8 })), k = size / Math.max(sz.x, sz.y, sz.z); // contact shadow on the podium
+  sh.rotation.x = -Math.PI / 2; sh.scale.set(sz.x * k * 1.35, sz.z * k * 1.35, 1); sh.position.y = 0.0015; PODS[i].item.add(sh);
+  hold.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; podMeshes[i].push(o); if (o.material.envMap) { o.material = o.material.clone(); o.material.envMap = env; o.material.envMapIntensity = o.material.isMeshPhysicalMaterial ? 0.55 : [0.75, 0.5, 0.36, 0.6, 0.55, 1.0][i]; } } }); // neutral studio reflections, so black stays black and aluminium stays silver
+});
 const tiles4 = (src, tint, alpha, grout, gw) => { // 4 x 4 tiles drawn over a photo texture (keeps its natural variation), joints on the edges so it repeats seamlessly
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.drawImage(src.image, 0, 0, 1024, 1024);
   x.globalAlpha = alpha; x.fillStyle = tint; x.fillRect(0, 0, 1024, 1024); x.globalAlpha = 1; x.fillStyle = grout;
@@ -4009,7 +3997,7 @@ const DSP = { x: 6.6, y: 4.29, z: 1.62 }; // wall face of the display panel behi
 (() => { // display panel standing behind the counter, the HYGINITY dispenser on it facing the room
   const panel = new THREE.Mesh(roundBox(1.0, 2.25, 0.05, 0.01, 6), lmat4({ color: '#f6f4f0', roughness: 0.6 })); panel.position.copy(lp(DSP.x, DSP.y + 0.025, 1.125)); LIVE4.add(panel);
   const band = new THREE.Mesh(new THREE.BoxGeometry(1.002, 0.03, 0.052), lmat4({ color: PINK })); band.position.copy(lp(DSP.x, DSP.y + 0.025, 2.1)); LIVE4.add(band);
-  const H = hyginity('R2'); H.g.position.copy(lp(DSP.x, DSP.y, DSP.z + HY_DIMS.R2[1] / 2 + 0.004)); LIVE4.add(H.g); // local +z (out of the panel) = towards the front of the room
+  const H = hyginity('R2'); H.g.position.copy(lp(DSP.x, DSP.y, DSP.z + HY_DIMS.R2[1] / 2 + 0.004)); LIVE4.add(H.g); DSP.front = H.front; DSP.meshes = [panel, band]; H.g.traverse((o) => { if (o.isMesh) DSP.meshes.push(o); }); // local +z (out of the panel) = towards the front of the room
   H.g.traverse((o) => { if (o.isMesh && o.material.envMap) { o.material.envMap = roomEnv4; o.material.needsUpdate = true; } });
   const tab = hySheet(TWL.W, 0.07, H.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, 0.13, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnv4 })); DSP.tab = tab;
 })();
@@ -4038,36 +4026,41 @@ function drawFeature(g, w, h, st) {
   if (st.answered) { g.fillStyle = '#1f6b41'; g.font = '500 27px "Restart Hard"'; wrapText(g, T.M4_FB_OK, pad, y + 30, w - pad * 2, 36); }
   return st.answered ? [] : regs;
 }
+let ctrRun = 0;
 async function ctrEnter(fly, review = false) {
-  await fly; if (station !== 'counter') return;
+  const run = ++ctrRun, gone = () => station !== 'counter' || run !== ctrRun; // left, or left and opened again: the old run must not go on
+  await fly; if (gone()) return;
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'side'; useTowelSlot(TWL4);
   DSP.tab.visible = false;
   const back = () => { stopNarration(); note(null); feedback(null); closeClick = null; closeHover = null; removeTowels(); DSP.tab.visible = true; done.add('counter'); leaveObject('counter'); };
   if (review) actions([{ label: T.UI_BACK, onClick: back }]);
   hint(T.M4_FB_Q, T.M4_FB_PULL);
   const intro = narrate('M4_FB_01');
+  const count = (n) => T.M4_FB_COUNT.replace('{n}', String(n));
   async function round(r) {
     const st = { r, out: false }; const t = makeTowel3D((g, w, h) => (st.out ? drawFeature(g, w, h, st) : [])); t.onOut = () => { st.out = true; t.redraw(); }; // the hanging end is plain paper, the print appears as the sheet slides out
     await new Promise((res) => pullTowel(t, res, r === 1 && !review ? intro : null));
-    if (station !== 'counter') return false;
-    await flyTo(towelView(), 1.0); if (station !== 'counter') return false; // close to the sheet, so question and answers are easy to read
+    if (gone()) return;
     if (r > 1 && SHOW_REVIEW_NOTES) note('DRAFT FOR YOUR APPROVAL: We wrote feature ' + r + ' and its three statements (your concept contains one example). Please approve them or send us your changes.');
-    hint(T.M4_FB_Q, T.M4_FB_ASK);
+    hint(T.M4_FB_Q, count(r));
+    flyTo(towelView(), 1.0); // close to the sheet, so question and answers are easy to read; the answers can be clicked at once
     await new Promise((res) => {
       closeHover = () => { const id = st.answered ? null : towelRegion(t); if (st.hover !== id) { st.hover = id; t.redraw(); } return id !== null; };
-      closeClick = async () => {
+      closeClick = () => {
         const id = towelRegion(t); if (id === null || st.answered) return;
         if (id !== FB_OK[r - 1]) { st.bad = id; st.hover = null; t.redraw(); feedback(T.UI_NOT_QUITE, [T.M4_FB_NO], 'bad'); return; }
-        st.answered = true; st.bad = null; st.hover = null; closeClick = null; closeHover = null; t.redraw(); feedback(T.UI_CORRECT, [], 'ok');
-        await sleep(3200); res();
+        st.answered = true; st.bad = null; st.hover = null; closeClick = null; closeHover = null; t.redraw(); feedback(T.UI_CORRECT, r === 3 ? [T.M4_FB_DONE] : [], 'ok'); res();
       };
     });
-    if (station !== 'counter') return false;
-    feedback(null); note(null); hint(null); await Promise.all([tearTowel3D(t), flyTo(ctrView(), 1.0)]); return station === 'counter';
+    if (gone() || r === 3) return; // the last sheet stays: right answer, "all done" and Continue are on the screen together
+    await new Promise((res) => actions([{ label: T.M4_FB_NEXT, onClick: res }]));
+    if (gone()) return;
+    actions([]); feedback(null); note(null); hint(T.M4_FB_Q, T.M4_FB_PULL2); await Promise.all([tearTowel3D(t), flyTo(ctrView(), 1.0)]);
   }
-  for (let r = 1; r <= 3; r++) { if (!(await round(r))) return; if (r < 3) hint(T.M4_FB_Q, T.M4_FB_PULL2); }
-  if (!review) await narrate('M4_FB_02'); if (station !== 'counter') return;
+  for (let r = 1; r <= 3; r++) { await round(r); if (gone()) return; }
+  done.add('counter'); updateProgress(); hint(T.M4_FB_Q, T.M4_FB_DONE);
   actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
+  narrate('M4_FB_02');
 }
 
 function deskProps(src) { // crisp replacements for the small desk objects the AI mesh rendered mushy (cut out of desk_ai.glb): keyboard, mouse, mug, webcam, monitor foot, lamp; model units, Blender coordinates
@@ -4290,7 +4283,7 @@ async function callEnter(fly, review = false) {
 Object.assign(OBJ, {
   services: { spot: b4(3.15, 4.35, 0), yaw: Math.PI, meshes: [...showMeshes(['SRV_']), ...podMeshes.flat()], glow: showMeshes(['SRV_ring_']), view: srvView, enter: srvEnter, review: (fly) => srvEnter(fly, true), hide: () => charMeshes() },
   maptable: { spot: b4(3.7, 1.55, 0), yaw: Math.PI, meshes: [...showMeshes(['MAP_']), mapMesh, ...MINIS.flatMap((M) => M.meshes)], glow: showMeshes(['MAP_ring', 'MAP_top']), view: mapView, enter: loopEnter, review: (fly) => loopEnter(fly, true), hide: () => charMeshes() },
-  counter: { spot: b4(6.6, 3.0, 0), yaw: Math.PI, meshes: showMeshes(['CTR_']), glow: showMeshes(['CTR_top', 'CTR_body']), view: ctrView, enter: ctrEnter, review: (fly) => ctrEnter(fly, true), hide: () => charMeshes() },
+  counter: { spot: b4(6.6, 3.0, 0), yaw: Math.PI, meshes: [...showMeshes(['CTR_']), ...DSP.meshes, DSP.tab], glow: [...showMeshes(['CTR_top', 'CTR_body']), DSP.front], view: ctrView, enter: ctrEnter, review: (fly) => ctrEnter(fly, true), hide: () => charMeshes() },
   lounge: { spot: b4(1.62, 1.3, 0), yaw: -Math.PI / 2, meshes: DESK.meshes, glow: [DESK.scr], view: callView, enter: callEnter, review: (fly) => callEnter(fly, true), hide: () => charMeshes() },
 });
 addGlowable(['services', 'maptable', 'counter', 'lounge']);
