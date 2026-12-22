@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 const gsap = window.gsap;
 const SHOW_REVIEW_NOTES = true;
@@ -4100,6 +4101,29 @@ function snapshotChar() { // a still of the player character from the front for 
   for (let i = 0; i < im.data.length; i += 4) for (let j = 0; j < 3; j++) im.data[i + j] = 255 * Math.pow(im.data[i + j] / 255, 1 / 2.2); // linear -> sRGB
   g.putImageData(im, 0, 0); return c;
 }
+function liveSelf() { // live self view for the call: a copy of the player's character in its normal idle animation (not the thinking pose of the station), on its own small renderer; the dialogue portrait mirrors it
+  const W = 480, H = 360, r = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }); r.setSize(W, H, false); r.setPixelRatio(1);
+  r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = renderer.toneMapping; r.toneMappingExposure = renderer.toneMappingExposure;
+  const sc = new THREE.Scene(); sc.background = new THREE.Color('#d9d3cb');
+  sc.add(new THREE.HemisphereLight('#fffaf2', '#cfc4b4', 1.6)); const key = new THREE.DirectionalLight('#ffffff', 2.2); key.position.set(1.2, 2.4, 2.2); sc.add(key);
+  const fill = new THREE.DirectionalLight('#ffe9f4', 0.8); fill.position.set(-1.5, 1.6, 1.0); sc.add(fill);
+  const ch = cloneSkinned(player.root); ch.position.set(0, 0, 0); ch.rotation.set(0, 0, 0); ch.visible = true;
+  ch.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.opacity = 1; o.material.transparent = false; } });
+  ch.children.forEach((o) => { if (o.isMesh && (o.geometry.type === 'PlaneGeometry' || o.geometry.type === 'CylinderGeometry')) o.visible = false; }); // no floor blob, no hit cylinder
+  sc.add(ch);
+  const mx = new THREE.AnimationMixer(ch); mx.clipAction(player.acts.idle.getClip()).play();
+  const cam = new THREE.PerspectiveCamera(26, W / H, 0.1, 20); cam.position.set(0, 1.5, 1.3); cam.lookAt(0, 1.43, 0);
+  const por = document.createElement('canvas'); por.width = por.height = 240; const pg = por.getContext('2d');
+  let seen = false, last = performance.now();
+  const tick = () => {
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (r.domElement.isConnected) seen = true; else if (seen) { stop(); return; }
+    mx.update(dt); r.render(sc, cam); const q = H * 0.66; pg.drawImage(r.domElement, (W - q) / 2, 4, q, q, 0, 0, 240, 240); // head and shoulders for the portrait
+  };
+  const stop = () => { gsap.ticker.remove(tick); mx.stopAllAction(); ch.traverse((o) => { if (o.isMesh && o.material) o.material.dispose(); }); r.dispose(); r.forceContextLoss(); };
+  gsap.ticker.add(tick); tick();
+  return { canvas: r.domElement, portrait: por };
+}
 function custClip(id) { // plays the customer's clip; until the videos are in, a still card with the line as subtitle and a reading time
   const box = document.querySelector('.m4cust'); if (!box) return Promise.resolve();
   const txt = box.querySelector('.m4sub'); txt.textContent = T[id]; txt.style.opacity = 1;
@@ -4123,11 +4147,11 @@ async function callEnter(fly, review = false) {
   const call = el('div', 'm4call'); Object.assign(call.style, { left: sr[0] + 'px', top: sr[1] + 'px', width: sr[2] - sr[0] + 'px', height: sr[3] - sr[1] + 'px' });
   const cust = el('div', 'm4cust'); const vid = document.createElement('video'); vid.playsInline = true; vid.preload = 'auto'; cust.append(vid);
   const tag = el('div', 'm4tag'); tag.append(el('b', null, T.M4_CALL_WHO), el('span', null, T.M4_CALL_NAME)); cust.append(tag, el('div', 'm4sub'));
-  const self = el('div', 'm4self'); const shot = snapshotChar(); shot.className = 'm4shot'; self.append(shot, el('div', 'm4bubble'));
+  const self = el('div', 'm4self'); const live = liveSelf(), shot = live.canvas; shot.className = 'm4shot'; self.append(shot, el('div', 'm4bubble'));
   call.append(cust, self); closeUI.append(call);
   // dialogue menu as in a video game: portrait of the player's character, name, then the answers to choose from (the character does not speak; the chosen line appears as a speech bubble)
   const dlg = el('div', 'm4dlg'), por = el('div', 'm4por'), dbody = el('div', 'm4dbody'), panel = el('div', 'm4panel');
-  const pshot = snapshotChar(); por.append(pshot); dbody.append(el('div', 'm4dname', T.M4_CALL_YOU), panel); dlg.append(por, dbody); closeUI.append(dlg);
+  const pshot = live.portrait; por.append(pshot); dbody.append(el('div', 'm4dname', T.M4_CALL_YOU), panel); dlg.append(por, dbody); closeUI.append(dlg);
   gsap.fromTo(dlg, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, delay: 0.2 });
   gsap.fromTo(call, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5 });
   if (!review) { await narrate('M4_CALL_01'); if (station !== 'lounge') return; }
