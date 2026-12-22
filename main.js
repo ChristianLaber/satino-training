@@ -1979,6 +1979,7 @@ function restoreRoom(k, d) { // progress of an earlier visit
   r.done.clear(); for (const x of d.done || []) if (r.order.includes(x)) r.done.add(x);
   r.doorOpen = r.doorOpen || !!d.doorOpen; r.endStarted = !!d.endStarted; r.unlocked = r.unlocked || !!d.unlocked; r.introPlayed = true;
   const leaf = !r.doorOpen ? null : k === 'lobby' ? NL.DOR_leaf : k === 'archive' ? named.DOR_leaf : k === 'customer' ? NC.DOR_leaf : k === 'strategy' ? NS.DOR_leaf : k === 'showroom' ? N4.DOR_leaf : k === 'story' ? N5.DOR_leaf : null; if (leaf) leaf.rotation.y = -1.35;
+  if (k === 'story') restoreLook5();
 }
 
 scanCrisp();
@@ -4863,7 +4864,7 @@ const stuTick = () => { const n = performance.now(); if (n - stuT > 45) { stuT =
 const stuView = () => ({ target: b5(1.72, 5.2, 1.24), dir: new V3(0, 0.50, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.54) });
 const airView = () => ({ target: b5(1.72, 5.4, 1.63), dir: new V3(0, 0.24, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.56) }); // part 2: monitor and ON AIR sign
 async function stuEnter(fly, review = false) {
-  await fly; if (station !== 'studio') return;
+  STU.part = 1; STU.talk = STU.playing = null; stuDraw(); await fly; if (station !== 'studio') return;
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top'; stuDraw();
   const here = () => station === 'studio', cvs = renderer.domElement;
   const back = () => { stopNarration(); note(null); feedback(null); done.add('studio'); leaveObject('studio'); };
@@ -4883,7 +4884,7 @@ async function stuEnter(fly, review = false) {
     (e) => { setNdc(e); if (drag) { const d = (drag.z - zAt()) / (FAD_Z0 - FAD_Z1); if (Math.abs(d) > 0.04) drag.moved = true; fadSet(FADERS[drag.i], THREE.MathUtils.clamp(drag.k0 + d, 0, 1)); return; } if (STU.part === 1 && mode === 'close' && here()) cvs.style.cursor = !busy && fadAt() >= 0 ? 'grab' : 'default'; },
     () => { if (!drag) return; const { i, moved } = drag; drag = null; cvs.style.cursor = 'default'; const F = FADERS[i]; if (!moved || F.k > 0.45) principle(i); else { const s = { k: F.k }; gsap.to(s, { k: 0, duration: 0.3, ease: 'power2.in', onUpdate: () => fadSet(F, s.k) }); } });
   async function part2() {
-    actions([]); stopNarration(); S5.off?.(); note(null); STU.part = 2; STU.talk = null; stuDraw(); hint(T.M5_STU_T2, T.M5_STU_HINT2); closeUI.dataset.fb = 'side'; await flyTo(airView(), 1.1); if (!here()) return;
+    actions([]); stopNarration(); S5.off?.(); note(null); STU.part = 2; STU.talk = null; stuDraw(); hint(T.M5_STU_T2, T.M5_STU_HINT2); closeUI.dataset.fb = 'side'; await flyTo(airView(), 1.1); if (!here()) return; if (STU.solved) actions([{ label: T.UI_BACK, onClick: back }]);
     const zone = () => { const p = uvPx(N5.STU_display, 1920, 1080); if (!p) return null; for (const k of [0, 1]) { if (inBox(p, AIRBTN[k])) return STU.takes.size === 2 && !STU.lock && !STU.solved && !(STU.pick === 0 && k === 0) ? 'a' + k : null; if (inBox(p, TAKE[k])) return STU.lock ? null : 'p' + k; } return null; };
     closeHover = () => { const z = zone(); if (z !== STU.hot) { STU.hot = z; if (!STU.playing) stuDraw(); } return !!z; };
     closeClick = async () => {
@@ -4897,7 +4898,7 @@ async function stuEnter(fly, review = false) {
     };
     await narrate('M5_STU_02');
   }
-  if (STU.heard.size === 4) actions([{ label: T.UI_CONTINUE, onClick: part2 }]); else if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]);
+  if (STU.heard.size === 4) actions([...(review ? [{ label: T.UI_BACK, ghost: true, onClick: back }] : []), { label: T.UI_CONTINUE, onClick: part2 }]); else if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]);
 }
 function stuReset() { Object.assign(STU, { heard: new Set(), part: 1, talk: null, last: null, takes: new Set(), playing: null, pick: null, hot: null, lock: false, solved: false }); STU.airTw?.kill(); setAir(0); FADERS.forEach((F) => { fadSet(F, 0); fadLamp(F, false, true); }); stuDraw(); }
 
@@ -5091,8 +5092,8 @@ async function prfEnter(fly, review = false) {
   };
   closeClick = async () => {
     if (busy) return; const i = at(); if (i < 0) return; const q = PRF.words[i]; if (q.err != null && PRF.found.has(q.err)) return;
-    if (q.err == null) { PRF.miss++; feedback(T.M5_PRF_FINE, PRF.miss >= 2 ? [T.M5_PRF_TIP] : [], ''); solve(); return; }
-    busy = true; stopNarration(); feedback(T.UI_CORRECT, [T['M5_PRF_R' + q.err]], 'ok'); await mark(q.err); if (!here()) return; left(); busy = false; if (PRF.found.size === 4) { await sleep(900); if (here()) finish(); } else solve();
+    if (q.err == null) { PRF.miss++; feedback(T.M5_PRF_FINE, PRF.miss >= 2 ? [T.M5_PRF_TIP] : [], ''); proofCard(); solve(); return; }
+    busy = true; stopNarration(); feedback(T.UI_CORRECT, [T['M5_PRF_R' + q.err]], 'ok'); proofCard(); await mark(q.err); if (!here()) return; left(); busy = false; if (PRF.found.size === 4) { await sleep(900); if (here()) finish(); } else solve();
   };
   solve();
 }
@@ -5140,6 +5141,16 @@ N5.DOR_leaf.traverse((m) => { const g = m.isMesh && m.geometry, u = g && g.attri
   if (ref >= 0) for (let i = 0; i < p.count; i++) if (Math.abs(get(n, i, t)) < 0.7) u.setXY(i, u.getX(ref), u.getY(ref)); u.needsUpdate = true; });
 // subtitles sit lower in this room's stations so they never cover faders, buttons or the letter
 FRAME_HOOKS.push(() => stage.classList.toggle('sublow', !!R && R.key === 'story' && mode === 'close'));
+
+// the feedback card of the proof desk lies on the empty part of the sheet
+function proofCard() { closeUI.querySelector('.fbcard')?.classList.add('sheet5'); }
+// a saved visit: finished stations look finished
+function restoreLook5() { const d = ROOMS.story.done;
+  if (d.has('cinema')) { CIN.watched.add(0); cinRedraw(); }
+  if (d.has('studio')) { Object.assign(STU, { heard: new Set([0, 1, 2, 3]), takes: new Set([0, 1]), last: 3, pick: 1, solved: true }); FADERS.forEach((F) => { fadSet(F, 1); fadLamp(F, true, true); }); setAir(1); stuDraw(); }
+  if (d.has('lighttable')) { LT.closed = true; SLIDES.forEach((S, i) => { LT.seen.add(S.i); S.at = i; S.g.position.copy(S.slotPos ?? SLIDES[i].slotPos); S.g.rotation.set(0, 0, 0); S.setLit(1); }); }
+  if (d.has('signs')) { SGS.n = 6; SG.forEach((q) => { Object.assign(q, { on: 1, pink: 1, morph: q.ok ? 0 : 1, sub: q.ok ? 0 : 1, state: 'done' }); q.glow.material.color.copy(PINK_C); q.glow.material.opacity = 0.3; q.draw(); }); }
+  if (d.has('proof')) { for (const n of [1, 2, 3, 4]) { PRF.found.add(n); PRF.k[n] = 1; } PRF.stamp = 1; sheetTex.userData.redraw(); } }
 // ---------- all rooms are built: open them ----------
 ROOMS_BG.building = false; ROOMS_BG.done = true;
 for (const k of ['customer', 'strategy', 'showroom', 'story']) { openDoorsReview(k); if (ROOMS_BG.saved) restoreRoom(k, ROOMS_BG.saved[k]); for (const o of LAYERS[k]) o.visible = false; }
