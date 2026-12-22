@@ -3538,19 +3538,20 @@ const ROAD3 = (() => {
 })();
 gsap.ticker.add(() => { terUni.uTime.value = performance.now() / 1000; });
 
-// the five places on the road: recessed pads with a glowing frame and their number
-const SLOT_TOP = TER.ROADH + 0.0035;
+// the five places on the road: solid platforms standing on the road (it runs into them and out again), so frame and number are never covered
+const SLOT_TOP = TER.ROADH + 0.0125;
 const slotPos = (k) => mapL(LOOP_SLOTS[k][0], LOOP_SLOTS[k][1], SLOT_TOP);
 const SLOTS4 = LOOP_SLOTS.map(([sx, sy], k) => {
   const g = new THREE.Group(); g.position.copy(mapL(sx, sy, 0)); LIVE4.add(g);
-  const pad = new THREE.Mesh(roundBox(0.17, 0.004, 0.17, 0.0018, 3), lmat4({ color: '#0c1a24', roughness: 0.35, envMapIntensity: 0.9 })); pad.position.y = TER.ROADH + 0.0015; pad.receiveShadow = true; g.add(pad);
+  const pad = new THREE.Mesh(roundBox(0.176, 0.016, 0.176, 0.004, 6), lmat4({ color: '#0c1a24', roughness: 0.35, envMapIntensity: 0.9 })); pad.position.y = SLOT_TOP - 0.008; pad.receiveShadow = true; g.add(pad);
   const st = { k, state: 'idle' };
   const tex = texN(256, 256, (c, w, h) => {
-    c.clearRect(0, 0, w, h); const col = st.state === 'placed' ? '#ff5cb6' : st.state === 'bad' ? '#ff5a4a' : st.state === 'hot' ? '#ffffff' : '#7fe6ff'; c.globalAlpha = st.state === 'locked' ? 0.22 : 1; // places that are not yet due stay dim
-    c.strokeStyle = col; c.lineWidth = st.state === 'idle' ? 7 : 11; c.shadowColor = col; c.shadowBlur = 18; c.beginPath(); c.roundRect(14, 14, w - 28, h - 28, 26); c.stroke();
-    if (st.state !== 'placed') { c.fillStyle = col; c.font = '700 120px "Restart Hard"'; c.textAlign = 'center'; c.globalAlpha = st.state === 'locked' ? 0.22 : 0.85; c.fillText(String(k + 1), w / 2, h / 2 + 42); }
+    c.clearRect(0, 0, w, h); const due = st.state === 'idle' || st.state === 'hot', col = st.state === 'placed' ? '#ff5cb6' : st.state === 'bad' ? '#ff5a4a' : due ? '#ff2f9c' : '#7fe6ff';
+    if (st.state !== 'placed') { c.fillStyle = due ? 'rgba(225,0,125,0.92)' : st.state === 'bad' ? 'rgba(150,30,25,0.9)' : 'rgba(12,30,42,0.9)'; c.beginPath(); c.roundRect(14, 14, w - 28, h - 28, 26); c.fill(); } // the place that is due is filled in Satino pink, the later ones are dark
+    c.strokeStyle = st.state === 'hot' ? '#ffffff' : due ? '#ffd0ea' : col; c.lineWidth = st.state === 'hot' ? 14 : 9; c.shadowColor = col; c.shadowBlur = 16; c.beginPath(); c.roundRect(14, 14, w - 28, h - 28, 26); c.stroke(); c.shadowBlur = 0;
+    if (st.state !== 'placed') { c.fillStyle = '#ffffff'; c.font = '700 176px "Restart Hard"'; c.textAlign = 'center'; c.fillText(String(k + 1), w / 2, h / 2 + 62); }
   });
-  const fr = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); fr.rotation.x = -Math.PI / 2; fr.position.y = SLOT_TOP + 0.0005; fr.renderOrder = 4; g.add(fr);
+  const fr = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })); fr.rotation.x = -Math.PI / 2; fr.position.y = SLOT_TOP + 0.0005; fr.renderOrder = 4; g.add(fr);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#ff5cb6', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
   beam.position.y = SLOT_TOP + 0.15; g.add(beam);
   st.set = (s) => { if (st.state === s) return; st.state = s; tex.userData.redraw(); };
@@ -3862,7 +3863,7 @@ const MINIS = (() => {
     g.position.copy(home); g.scale.setScalar(MINI_SCALE); LIVE4.add(g);
     const meshes = []; if (g.userData.photo) meshes.push(g.userData.photo.proxy); else g.traverse((o) => { if (o.isMesh) meshes.push(o); });
     // a soft contact shadow under the plinth
-    const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0.7 })); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.0006; if (!g.userData.photo) g.add(cs);
+    const cs = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0.7 })); cs.rotation.x = -Math.PI / 2; cs.position.y = 0.0006; if (!g.userData.photo) g.add(cs); g.traverse((o) => { o.castShadow = false; }); // the contact shadow is enough: cast shadows fell through the table onto the floor
     const r = solidBox(g).getBoundingSphere(new THREE.Sphere()).radius; // close-look framing follows the figure's size
     return { g, home, meshes, k, r };
   });
