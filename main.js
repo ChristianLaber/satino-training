@@ -4067,8 +4067,8 @@ const DESK = await (async () => {
   const src = await aiModel('models/desk_ai.glb'), k = 1.6 / 1.88, g = new THREE.Group(); // model units: desk 1.88 wide, floor at z = -0.741 (Blender)
   src.scale.setScalar(k); g.add(src); g.rotation.y = Math.PI / 2; g.position.copy(b4(0.74, 1.47, 0.741 * k)); scene.add(g);
   // the monitor's screen (Blender x -0.416..0.448, z 0.172..0.682, front face y 0.456): a black plane the call is laid onto
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.864 * k, 0.51 * k), new THREE.MeshBasicMaterial({ color: '#0d0e10' }));
-  scr.position.set(0.016 * k, 0.427 * k, -0.452 * k); g.add(scr); // three.js local: x = Blender x, y = Blender z, z = -Blender y
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.866 * k, 0.49 * k), new THREE.MeshBasicMaterial({ color: '#0d0e10' }));
+  scr.position.set(0, 0.527 * k, -0.507 * k); g.add(scr); // three.js local: x = Blender x, y = Blender z, z = -Blender y
   src.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.updateMatrixWorld(true); return { g, scr, meshes: [src, scr] };
 })();
