@@ -1192,7 +1192,7 @@ function scanCrisp(root = scene) {
 }
 const occRay = new THREE.Raycaster();
 function occluded(e) { // something solid stands between the camera and the middle of the print
-  const ctr = boxOf(e.mesh).getCenter(new V3()), dir = ctr.clone().sub(camera.position), dist = dir.length(); occRay.set(camera.position, dir.normalize());
+  const ctr = boxOf(e.mesh).getCenter(new V3()), dir = ctr.clone().sub(camera.position), dist = dir.length(); occRay.set(camera.position, dir.normalize()); occRay.camera = camera; // sprites (mill steam) need the camera to raycast
   for (const h of occRay.intersectObjects(scene.children, true)) {
     if (h.distance > dist - 0.02) return false;
     const m = h.object, mt = Array.isArray(m.material) ? m.material[0] : m.material; let vis = true; for (let q = m; q; q = q.parent) if (!q.visible) vis = false;
