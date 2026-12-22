@@ -2241,7 +2241,7 @@ async function hygEnter(fly, review = false) {
   hint(T.M2_HYG_TITLE, T.M2_HYG_PULL);
   const back = () => { stopNarration(); note(null); closeClick = null; closeHover = null; removeTowels(); if (NC.HYG_towel) NC.HYG_towel.visible = true; done.add('hyginity'); leaveObject('hyginity'); };
   if (review) actions([{ label: T.UI_BACK, onClick: back }]);
-  const intro = review ? null : narrate('M2_HYG_01');
+  const intro = narrate('M2_HYG_01');
   const st = {}; const t1 = makeTowel3D((g, w, h) => drawQuestion(g, w, h, st));
   pullTowel(t1, () => {
     hint(T.M2_HYG_TITLE, T.M2_HYG_HINT);
@@ -2250,16 +2250,22 @@ async function hygEnter(fly, review = false) {
       const id = towelRegion(t1); if (id === null || st.answered) return;
       st.answered = true; st.pick = id; st.hover = null; closeClick = null; closeHover = null; t1.redraw();
       if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the English name of "Bundespreis Ecodesign" (here: German Federal Ecodesign Award).');
-      const talk = review ? Promise.resolve() : narrate('M2_HYG_02');
+      const talk = narrate('M2_HYG_02'), t0 = performance.now(); let talking = true; talk.then(() => { talking = false; }); // narration also in review (Chris wants to hear it)
+      const said = () => (cur && cur.id === 'M2_HYG_02' ? cur.a.currentTime : (performance.now() - t0) / 1000);
       await sleep(2800); if (!TWS.items.includes(t1)) return; await tearTowel3D(t1);
-      hint(T.M2_HYG_TITLE, T.M2_HYG_PULL2);
-      const fs = { n: 0 }; const t2 = makeTowel3D((g, w, h) => drawFacts(g, w, h, fs));
-      pullTowel(t2, async () => {
-        hint(T.M2_HYG_TITLE, T.M2_HYG_F_H);
-        for (let k = 1; k <= 3; k++) { fs.n = k; t2.redraw(); await sleep(review ? 200 : 900); }
-        await talk;
-        actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
-      }, talk);
+      if (station !== 'hyginity') return;
+      hint(T.M2_HYG_TITLE, T.M2_HYG_F_H);
+      const fs = { n: 0 }; const t2 = makeTowel3D((g, w, h) => drawFacts(g, w, h, fs)); // the second sheet slides out by itself
+      await new Promise((res) => gsap.to({ v: 0 }, { v: TWL.L, duration: 1.5, ease: 'power2.inOut', onUpdate() { t2.set(this.targets()[0].v); }, onComplete: res }));
+      if (!TWS.items.includes(t2)) return; t2.pulled = true; t2.sharp();
+      const CUES = [15.3, 17.8, 21.4]; // M2_HYG_02 (29.8 s): "Add our design awards" / "our leading role in recycled hygiene paper" / "and product, dispenser and service"
+      for (let k = 1; k <= 3; k++) {
+        while ((muted || talking) && said() < CUES[k - 1]) { await sleep(80); if (!TWS.items.includes(t2)) return; }
+        fs.n = k; t2.redraw();
+        if (!muted && !talking) await sleep(500);
+      }
+      await talk; if (!TWS.items.includes(t2)) return;
+      actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
     };
   }, intro);
 }
