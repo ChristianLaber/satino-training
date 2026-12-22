@@ -8,6 +8,7 @@
 @font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Regular.woff2') format('woff2'); font-weight: 300 400; } /* Satino brand font (hinted woff2 made from the department's OTF files); light texts use Regular so they stay crisp */
 @font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Medium.woff2') format('woff2'); font-weight: 500; }
 @font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-SemiBold.woff2') format('woff2'); font-weight: 600 700; }
+@font-face { font-family: 'Caveat'; src: url('fonts/Caveat-SemiBold.woff2') format('woff2'); font-weight: 600; } /* handwriting on the proof sheet, SIL Open Font License */
 @font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Bold.woff2') format('woff2'); font-weight: 800 900; }
 :root { --pink: #e1007d; --pink2: #f24996; --pink4: #ffd7eb; --ink: #1d1d1b; --grey: #5f5f5e; --paper: #fbfaf7; --ease: cubic-bezier(0.22, 1, 0.36, 1); }
 html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
@@ -36,6 +37,7 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 @keyframes bar { 0%, 100% { height: 6px; } 50% { height: 22px; } }
 #subs { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); max-width: 1180px; text-align: center; font-size: 28px; font-weight: 300;
   line-height: 1.4; background: rgba(29, 29, 27, 0.82); color: #fff; padding: 16px 28px; border-radius: 16px; }
+.sublow:not(:has(#actions button)) #subs { bottom: 48px; }
 #actions { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); display: flex; gap: 18px; }
 .btn { font-family: inherit; font-weight: 700; font-size: 27px; border: 0; border-radius: 44px; padding: 22px 44px; background: var(--pink); color: #fff; cursor: pointer;
   box-shadow: 0 10px 30px rgba(225, 0, 125, 0.28); display: inline-flex; align-items: center; gap: 12px; transition: transform 0.25s var(--ease), opacity 0.3s; }
