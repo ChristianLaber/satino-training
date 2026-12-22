@@ -704,6 +704,8 @@ function clearMutedSubs() { mutedLines.length = 0; clearTimeout(mutedTimer); $('
 // lines re-worded after the department feedback (Dec 2026): until the new ElevenLabs recordings are in, they run as subtitles
 // for their reading time instead of playing the old audio. Remove an id here as soon as its new mp3 is in audio/.
 const PENDING_AUDIO = new Set([]); // all re-worded lines are recorded (Dec 2026)
+// lines whose text already stands on a card on the screen: until their recording is in audio/, nothing is played (no doubled subtitle). Remove an id here as soon as its mp3 is there.
+const NOT_RECORDED = new Set([1, 2, 3, 4, 5, 6].map((k) => 'M4_SRV_T' + k));
 function narrate(id) {
   if (stale()) return new Promise(() => {}); // the station was left: its chain stops here
   return new Promise((res) => {
@@ -764,7 +766,7 @@ function actions(list) { // [{label, onClick, disabled, ghost}]
 }
 let toastTween = null;
 function toast(text) { const t = $('toast'); t.textContent = text; toastTween?.kill(); gsap.set(t, { opacity: 0, y: 10 }); toastTween = gsap.timeline().to(t, { opacity: 1, y: 0, duration: 0.3 }).to(t, { opacity: 0, duration: 0.4, delay: 2.4 }); }
-function note(text) { if (text && stale()) return; const n = $('note'); if (!SHOW_REVIEW_NOTES || !text) { n.classList.add('hidden'); return; } n.textContent = text; n.classList.remove('hidden'); }
+function note(text) { if (text && stale()) return; const n = $('note'); if (!SHOW_REVIEW_NOTES || !text) { n.classList.add('hidden'); return; } n.textContent = text; n.classList.toggle('side', station === 'counter' || station === 'lounge'); n.classList.remove('hidden'); }
 
 // ======================================================================
 // Room objects, progress, highlight ring
@@ -2134,10 +2136,10 @@ async function caseEnter(fly, review = false) {
 const TWL = { W: 0.29, L: 0.5, x: 0.13, y: 1.08, z: 1.395, CW: 600 }; // Blender: slot centre and sheet size
 TWL.CH = Math.round(TWL.CW * TWL.L / TWL.W);
 // where the sheet hangs: (distance out of the wall, sideways offset, height) -> world; another room swaps these in (useTowelSlot)
-const TWL2 = { x: TWL.x, y: TWL.y, z: TWL.z, toW: (out, lat, h) => new V3(CX + out, h, -(TWL.y + lat)), env: () => roomEnvC };
+const TWL2 = { x: TWL.x, y: TWL.y, z: TWL.z, toW: (out, lat, h) => new V3(CX + out, h, -(TWL.y + lat)), env: () => roomEnvC, tab: 0.07, cta: null, shade: null };
 Object.assign(TWL, TWL2);
 const useTowelSlot = (slot) => Object.assign(TWL, slot);
-const TWS = { items: [], off: null, hand: null };
+const TWS = { items: [], off: null, hand: null, cta: null };
 function paperCanvas() { // embossed paper towel: fine grain, quilted emboss, the folds it had inside the dispenser
   const c = document.createElement('canvas'); c.width = TWL.CW; c.height = TWL.CH; const g = c.getContext('2d');
   g.fillStyle = '#f8f5ef'; g.fillRect(0, 0, c.width, c.height);
@@ -2161,7 +2163,7 @@ function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and ret
   t.mat = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5, roughness: 0.95, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5, envMap: TWL.env(), envMapIntensity: 0.55 });
   t.mesh = new THREE.Mesh(geo, t.mat); t.mesh.frustumCulled = false; scene.add(t.mesh);
   t.set = (pull) => { // pull = how much of the sheet (m) is out of the slot
-    t.pull = pull; const p = geo.attributes.position;
+    t.pull = pull; TWL.shade?.userData.fit(pull); const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const u = uv.getX(i) - 0.5, v = uv.getY(i), w = u * TWL.W;
       const z = TWL.z - pull + v * TWL.L; // world height of this point of the sheet
@@ -2177,23 +2179,28 @@ function makeTowel3D(draw) { // draw(g, w, h) paints the printed content and ret
 }
 function towelHit(t) { const h = ray.intersectObject(t.mesh); return h.length && h[0].uv ? h[0].uv : null; }
 function towelRegion(t) { const uv = towelHit(t); if (!uv) return null; const x = uv.x * TWL.CW, y = (1 - uv.y) * TWL.CH; const r = t.regions.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h); return r ? r.id : null; }
-function removeTowels() { if (TWS.off) TWS.off(); TWS.off = null; TWS.hand?.remove(); TWS.hand = null; for (const t of TWS.items) { crispOff(t.crisp); t.crisp = null; scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mat.dispose(); t.tex.dispose(); } TWS.items = []; }
+function removeTowels() { if (TWS.off) TWS.off(); TWS.off = null; TWS.hand?.remove(); TWS.hand = null; TWS.cta?.remove(); TWS.cta = null; if (TWL.shade) TWL.shade.material.opacity = 0; for (const t of TWS.items) { crispOff(t.crisp); t.crisp = null; scene.remove(t.mesh); t.mesh.geometry.dispose(); t.mat.dispose(); t.tex.dispose(); } TWS.items = []; }
 async function pullTowel(t, onPulled, ready = null) { // drag the sheet down (or click it): it comes out of the slot; a hand shows how – only once the speaker has finished
-  const tab = 0.07, full = TWL.L;
+  const tab = TWL.tab, full = TWL.L;
   gsap.to({ v: 0 }, { v: tab, duration: 0.7, ease: 'power2.out', onUpdate() { t.set(this.targets()[0].v); } });
   if (ready) { await ready; if (!TWS.items.includes(t)) return; }
-  const [hx, hy] = toStage(TWL.toW(TWL.x + 0.02, TWL.W / 2 + 0.02, TWL.z - tab + 0.02));
+  const [hx, hy] = toStage(TWL.toW(TWL.x + 0.02, TWL.cta ? TWL.W / 2 - 0.05 : TWL.W / 2 + 0.02, TWL.z - tab + (TWL.cta ? 0.05 : 0.02)));
   const hand = el('div', 'm2hand'); hand.innerHTML = HAND_SVG; Object.assign(hand.style, { left: hx + 'px', top: hy - 30 + 'px' }); closeUI.append(hand); TWS.hand = hand;
+  let cta = null; // a clear call to action right below the sheet; it can also be clicked itself
+  if (TWL.cta) {
+    const [cx, cy] = toStage(TWL.toW(TWL.x + 0.02, 0, TWL.z - tab - 0.035)); cta = el('button', 'm4pull'); cta.innerHTML = '<span></span><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5 12.5l7 7 7-7"/></svg>';
+    cta.firstChild.textContent = TWL.cta(); Object.assign(cta.style, { left: cx + 'px', top: cy + 'px' }); cta.onclick = () => finish(); closeUI.append(cta); TWS.cta = cta;
+  }
   const cvs = renderer.domElement; let drag = null;
-  const down = (e) => { if (t.pulled) return; setNdc(e); if (!towelHit(t)) return; e.preventDefault(); drag = { y0: e.clientY, p0: t.pull, moved: false }; hand.style.opacity = 0; };
+  const down = (e) => { if (t.pulled) return; setNdc(e); if (!towelHit(t)) return; e.preventDefault(); drag = { y0: e.clientY, p0: t.pull, moved: false }; hand.style.opacity = 0; if (cta) cta.style.opacity = 0; };
   const move = (e) => { if (!drag) { if (!t.pulled) { setNdc(e); cvs.style.cursor = towelHit(t) ? 'grab' : ''; } return; } const dy = (e.clientY - drag.y0) / SCALE; if (Math.abs(dy) > 5) drag.moved = true; t.set(Math.max(tab, Math.min(full, drag.p0 + dy / (1080 / 1.15)))); if (t.pull - tab > 0.045) { drag = null; finish(); } }; // a short pull is enough: then it slides out by itself
   const up = () => {
     if (!drag) return; const d = drag; drag = null;
     if (!d.moved || t.pull - tab > 0.02) finish();
-    else { hand.style.opacity = ''; gsap.to({ v: t.pull }, { v: tab, duration: 0.5, ease: 'elastic.out(1, 0.5)', onUpdate() { t.set(this.targets()[0].v); } }); }
+    else { hand.style.opacity = ''; if (cta) cta.style.opacity = ''; gsap.to({ v: t.pull }, { v: tab, duration: 0.5, ease: 'elastic.out(1, 0.5)', onUpdate() { t.set(this.targets()[0].v); } }); }
   };
   const finish = () => {
-    if (t.pulled) return; t.pulled = true; off(); hand.remove(); cvs.style.cursor = '';
+    if (t.pulled) return; t.pulled = true; off(); hand.remove(); if (cta) { cta.remove(); TWS.cta = null; } if (t.onOut) t.onOut(); cvs.style.cursor = '';
     gsap.to({ v: t.pull }, { v: full, duration: 0.6, ease: 'power3.out', onUpdate() { t.set(this.targets()[0].v); }, onComplete: () => { t.sharp(); onPulled(); } });
   };
   const off = () => { cvs.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
@@ -2201,6 +2208,7 @@ async function pullTowel(t, onPulled, ready = null) { // drag the sheet down (or
 }
 function tearTowel3D(t) { // the sheet tears off at the slot and drops away
   if (t.crisp) { t.rec.hide = false; t.redraw(); crispOff(t.crisp); t.crisp = null; }
+  if (TWL.shade) gsap.to(TWL.shade.material, { opacity: 0, duration: 0.3 });
   const m = t.mesh, st = { y: 0, r: 0, o: 1 }, p0 = m.position.clone();
   return new Promise((res) => gsap.to(st, { y: -0.9, r: 0.25, o: 0, duration: 0.9, ease: 'power2.in', onUpdate: () => { m.position.set(p0.x, p0.y + st.y, p0.z); m.rotation.x = st.r; t.mat.opacity = st.o; }, onComplete: () => { scene.remove(m); res(); } }));
 }
@@ -3349,15 +3357,10 @@ const podMeshes = PODS.map((P) => { const out = []; P.g.traverse((o) => { if (o.
   parts.body.traverse((o) => { if (o.material?.envMap) o.material.envMap = roomEnv4; }); parts.front.traverse((o) => { if (o.material?.envMap) o.material.envMap = roomEnv4; });
   add(P5, roundBox(0.07, 0.008, 0.025, 0.004, 4), metal, 0.12, 0.006, -0.16, 0, 0.5, 0);
   add(P5, new THREE.TorusGeometry(0.018, 0.005, 8, 20), metal, 0.155, 0.006, -0.19, Math.PI / 2, 0, 0);
-  // 6 Satino Services: the black collection bin for used paper towels, with the Satino logo
-  const P6 = PODS[5], binM = lmat4({ color: '#0b0b0c', roughness: 0.3, envMapIntensity: 0.9 });
-  add(P6, roundBox(0.22, 0.38, 0.17, 0.03, 10), binM, 0, 0.19, 0);
-  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.125, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), binM); lid.scale.set(1, 0.42, 0.78); lid.position.y = 0.38; P6.item.add(lid);
-  add(P6, roundBox(0.12, 0.012, 0.01, 0.004, 4), dark, 0, 0.375, 0.095);
-  const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1 * 0.32), new THREE.MeshStandardMaterial({ map: HY_LOGO, transparent: true, roughness: 0.4, envMap: roomEnv4 })); lg.position.set(0, 0.31, 0.0865); P6.item.add(lg);
+  // 6 Satino Services: the Satino collection bin (AI model from Chris's product photo) is put on its podium further down, once the AI models are loaded
 })();
 const podView = (i) => sideView(b4(SRV_X[i], SRV_Y, POD_H + 0.1), new V3(0.12, 0.38, 1), 0.85, 0.24);
-const srvView = () => ({ target: b4(3.15, 5.0, 0.8), dir: new V3(0, 0.62, 1).normalize(), up: UP, dist: 24, fov: fovFor(3.45) });
+const srvView = () => ({ target: b4(3.15, 5.0, 1.12), dir: new V3(0, 0.62, 1).normalize(), up: UP, dist: 24, fov: fovFor(3.45) });
 const SV = { opened: new Set() };
 function raisePod(i, dur = 1.4) {
   const P = PODS[i]; P.g.visible = true; P.up = true;
@@ -3374,9 +3377,9 @@ async function srvEnter(fly, review = false) {
   const placeBadge = (i) => { const [x, y] = toStage(b4(SRV_X[i], SRV_Y - 0.28, POD_H + 0.35)); Object.assign(badge.style, { left: x + 'px', top: y + 'px', display: 'flex' }); badge.textContent = String(i + 1); };
   let next = SV.opened.size, busy = true;
   for (let i = 0; i < next; i++) if (!PODS[i].up) { PODS[i].g.visible = true; PODS[i].g.position.y = 0; PODS[i].up = true; }
-  const intro = review ? null : narrate('M4_SRV_01');
+  const intro = narrate('M4_SRV_01'); // also when a finished station is opened again
   if (next < 6) { await raisePod(next); if (station !== 'services') return; }
-  if (intro) await intro; if (station !== 'services') return;
+  if (!review) await intro; if (station !== 'services') return;
   busy = false; if (next < 6) placeBadge(next);
   const hit = () => { for (let i = 0; i < 6; i++) if (PODS[i].up && ray.intersectObjects(podMeshes[i], false).length) return i; return -1; };
   closeHover = () => { const i = busy ? -1 : hit(); return i >= 0 && (i === next || SV.opened.has(i)); };
@@ -3388,8 +3391,9 @@ async function srvEnter(fly, review = false) {
     const card = el('div', 'm4card'); card.append(el('small', null, `0${i + 1} · ${T.M4_SRV_SVC}`), el('h3', null, SRV_NAMES[i]), el('p', null, T['M4_SRV_T' + (i + 1)])); closeUI.append(card);
     gsap.fromTo(card, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power2.out' });
     SV.opened.add(i); hint(T.M4_SRV_Q, left());
+    const said = 'M4_SRV_T' + (i + 1); if (!NOT_RECORDED.has(said)) { await narrate(said); if (station !== 'services') return; } // the speaker reads the card, then it goes on
     actions([{ label: i < 5 && i === next ? T.M4_SRV_NEXT : T.M4_SRV_BACK, onClick: async () => {
-      actions([]); spin.kill(); gsap.to(PODS[i].item.rotation, { y: 0, duration: 0.6 }); card.remove();
+      actions([]); stopNarration(); spin.kill(); gsap.to(PODS[i].item.rotation, { y: 0, duration: 0.6 }); card.remove();
       await flyTo(srvView(), 1.1); if (station !== 'services') return;
       if (i === next) next++;
       if (next < 6 && !PODS[next].up) { await raisePod(next); if (station !== 'services') return; }
@@ -3780,6 +3784,8 @@ async function aiModel(url) {
   return root;
 }
 const [TRUCK_AI, WASH_AI, BIN_AI, HALL_AI, YARD_AI, MILL_AI] = await Promise.all([aiModel('models/mini_truck_ai.glb'), aiModel('models/mini_wash_ai.glb'), aiModel('models/satino_bin_ai.glb'), aiModel('models/mini_hall_ai.glb'), aiModel('models/mini_yard_ai.glb'), aiModel('models/mini_mill_ai.glb')]); // BIN_AI: the black Satino bin from Chris's product photo
+{ const bin = BIN_AI.clone(true), bb = new THREE.Box3().setFromObject(bin), sz = bb.getSize(new V3()), c = bb.getCenter(new V3()), k = 0.4 / sz.y, P6 = PODS[5]; // stele 6: the real Satino bin, 40 cm high, standing on the podium
+  const hold = new THREE.Group(); bin.position.sub(new V3(c.x, bb.min.y, c.z)); hold.add(bin); hold.scale.setScalar(k); P6.item.add(hold); hold.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; podMeshes[5].push(o); } }); }
 const tiles4 = (src, tint, alpha, grout, gw) => { // 4 x 4 tiles drawn over a photo texture (keeps its natural variation), joints on the edges so it repeats seamlessly
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.drawImage(src.image, 0, 0, 1024, 1024);
   x.globalAlpha = alpha; x.fillStyle = tint; x.fillRect(0, 0, 1024, 1024); x.globalAlpha = 1; x.fillStyle = grout;
@@ -3893,7 +3899,7 @@ async function loopEnter(fly, review = false) {
   const back = () => { if (LP.off) LP.off(); stopNarration(); feedback(null); done.add('maptable'); leaveObject('maptable'); };
   hint(T.M4_LOOP_Q, T.M4_LOOP_HINT);
   let busy = true;
-  const intro = review ? null : narrate('M4_LOOP_01'); if (intro) await intro; if (station !== 'maptable') return;
+  const intro = narrate('M4_LOOP_01'); if (!review) await intro; if (station !== 'maptable') return;
   busy = false;
   if (review) actions([{ label: T.UI_BACK, ghost: true, onClick: back }]);
   const plane = new THREE.Plane(), hit = new V3(), LIFT = 0.07;
@@ -4007,8 +4013,12 @@ const DSP = { x: 6.6, y: 4.29, z: 1.62 }; // wall face of the display panel behi
   H.g.traverse((o) => { if (o.isMesh && o.material.envMap) { o.material.envMap = roomEnv4; o.material.needsUpdate = true; } });
   const tab = hySheet(TWL.W, 0.07, H.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, 0.13, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnv4 })); DSP.tab = tab;
 })();
-const TWL4 = { x: 0.13, y: 0, z: DSP.z, toW: (out, lat, h) => b4(DSP.x + lat, DSP.y - out, h), env: () => roomEnv4 };
-const ctrView = () => ({ target: b4(DSP.x, DSP.y - 0.1, 1.55), dir: new V3(0.08, 0.12, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.4) });
+const DSP_SHADE = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false, opacity: 0 })); // soft shadow of the sheet on the panel, so the white paper stands out
+LIVE4.add(DSP_SHADE);
+DSP_SHADE.userData.fit = (pull) => { DSP_SHADE.material.opacity = Math.min(0.7, pull / 0.1); DSP_SHADE.scale.set(TWL.W + 0.1, pull + 0.08, 1); DSP_SHADE.position.copy(lp(DSP.x + 0.012, DSP.y - 0.004, DSP.z - pull / 2 - 0.012)); };
+const TWL4 = { x: 0.13, y: 0, z: DSP.z, tab: 0.17, cta: () => T.M4_FB_CTA, shade: DSP_SHADE, toW: (out, lat, h) => b4(DSP.x + lat, DSP.y - out, h), env: () => roomEnv4 };
+const ctrView = () => ({ target: b4(DSP.x, DSP.y - 0.1, 1.67), dir: new V3(0.08, 0.12, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.3) });
+const towelView = () => ({ target: b4(DSP.x, DSP.y - 0.2, DSP.z - 0.236), dir: new V3(0.03, 0.1, 1).normalize(), up: UP, dist: 24, fov: fovFor(0.585) }); // straight onto the pulled-out sheet: question and answers fill the stage
 const FB_OK = [2, 2, 2]; // the benefit is the second statement in every round (shown in this order)
 function drawFeature(g, w, h, st) {
   const pad = 40; g.fillStyle = PINK; g.font = '700 30px "Restart Hard"'; g.fillText(T.M4_FB_FEAT.toUpperCase(), pad, 120);
@@ -4016,11 +4026,13 @@ function drawFeature(g, w, h, st) {
   g.fillStyle = '#5a5a58'; g.font = '400 30px "Restart Hard"'; y = wrapText(g, T.M4_FB_ASK, pad, y + 8, w - pad * 2, 38) + 14;
   const regs = [];
   [1, 2, 3].forEach((k) => {
-    const ok = st.answered && k === FB_OK[st.r - 1], bad = st.bad === k, r = { id: k, x: pad, y, w: w - pad * 2, h: 118 };
+    const ok = st.answered && k === FB_OK[st.r - 1], bad = st.bad === k, r = { id: k, x: pad, y, w: w - pad * 2, h: 136 };
     g.fillStyle = ok ? 'rgba(46,139,87,0.16)' : bad ? 'rgba(192,57,43,0.14)' : st.hover === k ? 'rgba(225,0,125,0.08)' : 'rgba(255,255,255,0.55)';
     g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 16); g.fill();
     g.setLineDash(ok || bad ? [] : [10, 8]); g.lineWidth = ok || bad || st.hover === k ? 6 : 4; g.strokeStyle = ok ? '#2e8b57' : bad ? '#c0392b' : st.hover === k ? PINK : '#a39684'; g.stroke(); g.setLineDash([]);
-    g.fillStyle = ok ? '#1f6b41' : bad ? '#a0302a' : '#1d1d1b'; g.font = '500 29px "Restart Hard"'; wrapText(g, T[`M4_FB_O${st.r}${k}`], r.x + 22, r.y + 46, r.w - 44, 36);
+    g.fillStyle = ok ? '#1f6b41' : bad ? '#a0302a' : '#1d1d1b'; g.font = '500 30px "Restart Hard"';
+    const n = (() => { let l = 1, line = ''; for (const wd of T[`M4_FB_O${st.r}${k}`].split(' ')) { const t = line ? line + ' ' + wd : wd; if (line && g.measureText(t).width > r.w - 44) { l++; line = wd; } else line = t; } return l; })(); // centred in its frame, one to three lines
+    wrapText(g, T[`M4_FB_O${st.r}${k}`], r.x + 22, r.y + (r.h - n * 37) / 2 + 28, r.w - 44, 37);
     regs.push(r); y += r.h + 16;
   });
   if (st.answered) { g.fillStyle = '#1f6b41'; g.font = '500 27px "Restart Hard"'; wrapText(g, T.M4_FB_OK, pad, y + 30, w - pad * 2, 36); }
@@ -4033,12 +4045,13 @@ async function ctrEnter(fly, review = false) {
   const back = () => { stopNarration(); note(null); feedback(null); closeClick = null; closeHover = null; removeTowels(); DSP.tab.visible = true; done.add('counter'); leaveObject('counter'); };
   if (review) actions([{ label: T.UI_BACK, onClick: back }]);
   hint(T.M4_FB_Q, T.M4_FB_PULL);
-  const intro = review ? null : narrate('M4_FB_01');
+  const intro = narrate('M4_FB_01');
   async function round(r) {
-    const st = { r }; const t = makeTowel3D((g, w, h) => drawFeature(g, w, h, st));
-    await new Promise((res) => pullTowel(t, res, r === 1 ? intro : null));
+    const st = { r, out: false }; const t = makeTowel3D((g, w, h) => (st.out ? drawFeature(g, w, h, st) : [])); t.onOut = () => { st.out = true; t.redraw(); }; // the hanging end is plain paper, the print appears as the sheet slides out
+    await new Promise((res) => pullTowel(t, res, r === 1 && !review ? intro : null));
     if (station !== 'counter') return false;
-    if (r > 1 && SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: feature ' + r + ' and its three statements are a draft (the concept gives one example only).');
+    await flyTo(towelView(), 1.0); if (station !== 'counter') return false; // close to the sheet, so question and answers are easy to read
+    if (r > 1 && SHOW_REVIEW_NOTES) note('DRAFT FOR YOUR APPROVAL: We wrote feature ' + r + ' and its three statements (your concept contains one example). Please approve them or send us your changes.');
     hint(T.M4_FB_Q, T.M4_FB_ASK);
     await new Promise((res) => {
       closeHover = () => { const id = st.answered ? null : towelRegion(t); if (st.hover !== id) { st.hover = id; t.redraw(); } return id !== null; };
@@ -4050,7 +4063,7 @@ async function ctrEnter(fly, review = false) {
       };
     });
     if (station !== 'counter') return false;
-    feedback(null); note(null); await tearTowel3D(t); return true;
+    feedback(null); note(null); hint(null); await Promise.all([tearTowel3D(t), flyTo(ctrView(), 1.0)]); return station === 'counter';
   }
   for (let r = 1; r <= 3; r++) { if (!(await round(r))) return; if (r < 3) hint(T.M4_FB_Q, T.M4_FB_PULL2); }
   if (!review) await narrate('M4_FB_02'); if (station !== 'counter') return;
@@ -4122,6 +4135,7 @@ const CALL_SIT = [ // customer question, the three answers (B is right), custome
   { q: 'M4_CUST_S1_Q', ok: 1 }, { q: 'M4_CUST_S2_Q', ok: 1 }, { q: 'M4_CUST_S3_Q', ok: 1 },
 ];
 const KC_OK = [0, 2, 4];
+const CALL_NOTE = 'DRAFT FOR YOUR APPROVAL: We wrote this dialogue – the customer\'s questions, your answer options and his reactions. Please approve it or send us your changes.';
 // the workstation for the call (replaces the lounge with sofa and wall TV): AI model from Chris's Higgsfield sheet (Tripo H3.1; small objects cut out and rebuilt in deskProps), desk 1.6 m wide, monitor facing into the room
 const DESK = await (async () => {
   const src = await aiModel('models/desk_ai.glb'), k = 1.6 / 1.88, g = new THREE.Group(); // model units: desk 1.88 wide, floor at z = -0.741 (Blender)
@@ -4170,7 +4184,7 @@ function liveSelf() { // live self view for the call: a copy of the player's cha
   sc.add(new THREE.HemisphereLight('#fffaf2', '#cfc4b4', 1.6)); const key = new THREE.DirectionalLight('#ffffff', 2.2); key.position.set(1.2, 2.4, 2.2); sc.add(key);
   const fill = new THREE.DirectionalLight('#ffe9f4', 0.8); fill.position.set(-1.5, 1.6, 1.0); sc.add(fill);
   const ch = cloneSkinned(player.root); ch.position.set(0, 0, 0); ch.rotation.set(0, 0, 0); ch.visible = true;
-  ch.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.opacity = 1; o.material.transparent = false; } });
+  ch.traverse((o) => { if (o.isMesh && o.material) { o.visible = true; o.material = o.material.clone(); o.material.opacity = 1; o.material.transparent = false; } }); // the original is faded out and hidden (visible = false) in the close-up, the copy must not be
   ch.children.forEach((o) => { if (o.isMesh && (o.geometry.type === 'PlaneGeometry' || o.geometry.type === 'CylinderGeometry')) o.visible = false; }); // no floor blob, no hit cylinder
   sc.add(ch);
   const mx = new THREE.AnimationMixer(ch); mx.clipAction(player.acts.idle.getClip()).play();
@@ -4201,7 +4215,7 @@ function custClip(id) { // plays the customer's clip; until the videos are in, a
 async function callEnter(fly, review = false) {
   await fly; if (station !== 'lounge') return;
   mode = 'close'; closeClick = null; closeHover = null; closeUI.dataset.fb = 'top';
-  const back = () => { stopNarration(); note(null); feedback(null); closeUI.querySelector('.m4call')?.remove(); closeUI.querySelector('.m4dlg')?.remove(); done.add('lounge'); leaveObject('lounge'); };
+  const back = () => { stopNarration(); note(null); feedback(null); closeUI.querySelector('.m4call')?.remove(); closeUI.querySelector('.m4bubble')?.remove(); closeUI.querySelector('.m4dlg')?.remove(); done.add('lounge'); leaveObject('lounge'); };
   hint(T.M4_CALL_Q, '');
   const sr = (() => { const s = DESK.scr; s.updateWorldMatrix(true, false); const g = s.geometry; g.computeBoundingBox(); const b = g.boundingBox, xs = [], ys = [];
     for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { const [px, py] = toStage(new V3(x, y, z).applyMatrix4(s.matrixWorld)); xs.push(px); ys.push(py); }
@@ -4209,8 +4223,9 @@ async function callEnter(fly, review = false) {
   const call = el('div', 'm4call'); Object.assign(call.style, { left: sr[0] + 'px', top: sr[1] + 'px', width: sr[2] - sr[0] + 'px', height: sr[3] - sr[1] + 'px' });
   const cust = el('div', 'm4cust'); const vid = document.createElement('video'); vid.playsInline = true; vid.preload = 'auto'; cust.append(vid);
   const tag = el('div', 'm4tag'); tag.append(el('b', null, T.M4_CALL_WHO), el('span', null, T.M4_CALL_NAME)); cust.append(tag, el('div', 'm4sub'));
-  const self = el('div', 'm4self'); const live = liveSelf(), shot = live.canvas; shot.className = 'm4shot'; self.append(shot, el('div', 'm4bubble'));
-  call.append(cust, self); closeUI.append(call);
+  const self = el('div', 'm4self'); const live = liveSelf(), shot = live.canvas; shot.className = 'm4shot'; self.append(shot);
+  const bubble = el('div', 'm4bubble'); Object.assign(bubble.style, { right: 1920 - sr[2] + 'px', top: sr[3] + 26 + 'px' }); // the learner's line stands below the monitor, so it never covers the customer's face
+  call.append(cust, self); closeUI.append(call, bubble);
   // dialogue menu as in a video game: portrait of the player's character, name, then the answers to choose from (the character does not speak; the chosen line appears as a speech bubble)
   const dlg = el('div', 'm4dlg'), por = el('div', 'm4por'), dbody = el('div', 'm4dbody'), panel = el('div', 'm4panel');
   const pshot = live.portrait; por.append(pshot); dbody.append(el('div', 'm4dname', T.M4_CALL_YOU), panel); dlg.append(por, dbody); closeUI.append(dlg);
@@ -4234,12 +4249,11 @@ async function callEnter(fly, review = false) {
     gsap.to(ring, { opacity: 0, duration: 0.45, onComplete: () => ring.remove() }); gsap.to(self, { opacity: 1, duration: 0.5, delay: 0.2 });
     await sleep(500);
   }
-  const say = (text) => { const b = self.querySelector('.m4bubble'); b.textContent = text; gsap.fromTo(b, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35 }); gsap.fromTo(shot, { y: 0 }, { y: -3, duration: 0.25, yoyo: true, repeat: 3 }); };
+  const say = (text) => { const b = bubble; b.textContent = text; gsap.fromTo(b, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35 }); gsap.fromTo(shot, { y: 0 }, { y: -3, duration: 0.25, yoyo: true, repeat: 3 }); };
   for (let i = 0; i < 3; i++) {
     hint(T.M4_CALL_Q, T.M4_CALL_SIT.replace('{i}', String(i + 1)));
-    if (i > 0 && SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: situation ' + (i + 1) + ' is a draft (the concept describes situation 1 only).');
-    else if (i === 0 && SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the customer reactions are drafts.');
-    panel.innerHTML = ''; self.querySelector('.m4bubble').textContent = '';
+    if (SHOW_REVIEW_NOTES) note(CALL_NOTE);
+    panel.innerHTML = ''; bubble.textContent = '';
     await custClip(CALL_SIT[i].q); if (station !== 'lounge') return;
     panel.append(el('small', null, T.M4_CALL_HOW));
     let solved = false;
@@ -4248,13 +4262,14 @@ async function callEnter(fly, review = false) {
       panel.querySelectorAll('.m4opt').forEach((b, k) => { b.disabled = true; if (k === pick) b.classList.add(pick === CALL_SIT[i].ok ? 'ok' : 'bad'); });
       say(T[`M4_CALL_S${i + 1}_${'ABC'[pick]}`]);
       await sleep(900); await custClip(`M4_CUST_S${i + 1}_${'ABC'[pick]}`); if (station !== 'lounge') return;
+      bubble.textContent = '';
       solved = pick === CALL_SIT[i].ok;
       if (!solved) { feedback(T.UI_NOT_QUITE, [T.M4_CALL_AGAIN], 'bad'); await sleep(1200); panel.querySelectorAll('.m4opt').forEach((b) => b.remove()); feedback(null); }
     }
     feedback(T.UI_CORRECT, [], 'ok'); await sleep(1400); feedback(null);
   }
   // the knowledge check, asked by the customer at the end of the call
-  note(null); hint(T.M4_CALL_Q, T.M4_CALL_KC); panel.innerHTML = ''; self.querySelector('.m4bubble').textContent = '';
+  hint(T.M4_CALL_Q, T.M4_CALL_KC); panel.innerHTML = ''; bubble.textContent = '';
   await custClip('M4_CUST_KC_Q'); if (station !== 'lounge') return;
   panel.append(el('small', null, T.M4_CALL_KC));
   const sel = new Set(), boxes = [1, 2, 3, 4, 5].map((k) => { const b = el('button', 'm4chk'); b.append(el('i'), el('span', null, T['M4_CALL_KCO' + k])); b.onclick = () => { if (b.disabled) return; if (sel.has(k - 1)) sel.delete(k - 1); else if (sel.size < 3) sel.add(k - 1); boxes.forEach((x, j) => x.classList.toggle('on', sel.has(j))); chk.disabled = sel.size !== 3; }; panel.append(b); return b; });
@@ -4264,7 +4279,7 @@ async function callEnter(fly, review = false) {
   chk.remove();
   const right = [...sel].filter((j) => KC_OK.includes(j)).length;
   feedback(right === 3 ? T.UI_CORRECT : T.M4_CALL_SCORE.replace('{n}', String(right)), [T.M4_CALL_SOL], right === 3 ? 'ok' : 'bad');
-  if (SHOW_REVIEW_NOTES) note('TO BE CONFIRMED BY THE DEPARTMENT: the customer\'s summary is a draft.');
+  if (SHOW_REVIEW_NOTES) note(CALL_NOTE);
   await custClip('M4_CUST_KC_SUM'); if (station !== 'lounge') return;
   note(null); const end = el('div', 'm4ended', T.M4_CALL_END); cust.append(end); gsap.fromTo(end, { opacity: 0 }, { opacity: 1, duration: 0.5 });
   if (!review) { await narrate('M4_CALL_02'); if (station !== 'lounge') return; }
