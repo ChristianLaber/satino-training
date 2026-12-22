@@ -636,11 +636,12 @@ const view = { target: VIEW_ROOM.target.clone(), dir: VIEW_ROOM.dir.clone(), up:
 function applyView() { camera.position.copy(view.target).addScaledVector(view.dir, view.dist); camera.up.copy(view.up); camera.lookAt(view.target); camera.fov = view.fov; camera.updateProjectionMatrix(); }
 applyView();
 let flyTween = null;
+let flyDone = null;
 function flyTo(to, dur = 1.5) {
   const from = { target: view.target.clone(), dir: view.dir.clone(), up: view.up.clone(), fov: view.fov, dist: view.dist };
   const p = { t: 0 };
-  flyTween?.kill(); // a new flight replaces the running one (e.g. "Back to the room" during a camera move)
-  return new Promise((res) => { flyTween = gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => {
+  flyTween?.kill(); flyDone?.(); // a new flight replaces the running one (e.g. "Back to the room" during a camera move); the replaced flight still resolves, so nothing waiting on it hangs
+  return new Promise((res) => { flyDone = res; flyTween = gsap.to(p, { t: 1, duration: dur, ease: 'power2.inOut', onUpdate: () => {
     const e = p.t, et = 1 - (1 - e) * (1 - e);
     view.target.lerpVectors(from.target, to.target, et);
     view.dir.lerpVectors(from.dir, to.dir, e).normalize();
@@ -648,7 +649,7 @@ function flyTo(to, dur = 1.5) {
     view.fov = Math.exp(THREE.MathUtils.lerp(Math.log(from.fov), Math.log(to.fov), e));
     view.dist = Math.exp(THREE.MathUtils.lerp(Math.log(from.dist), Math.log(to.dist || 24), e));
     applyView();
-  }, onComplete: res }); });
+  }, onComplete: () => { if (flyDone === res) flyDone = null; res(); } }); });
 }
 function bookView() {
   named.BOOK_anchor.updateWorldMatrix(true, false);
@@ -894,7 +895,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const o = hitObject();
   if (o) return clickObject(o.k);
   if (ray.intersectObjects(doorTargets()).length) {
-    if (REVIEW_MODE && R.reviewEnd && !R.endSeen) { R.endSeen = true; R.reviewEnd(); return; } // review: the door first plays the closing of the room
+    if (REVIEW_MODE && R.reviewEnd && !R.endSeen) { R.endSeen = true; staleUntil = 0; R.reviewEnd(); return; } // review: the door first plays the closing of the room
     if (!R.doorOpen) toast(T.UI_DOOR_LOCKED); else R.exit(); return;
   }
   const p = ray.ray.intersectPlane(floorPlane, new V3());
@@ -2694,7 +2695,7 @@ const HY2 = (() => {
   const H = hyginity('R2'); H.g.position.copy(lp(0.0, 1.08, 1.675)); H.g.rotation.y = Math.PI / 2; custGltf.scene.add(H.g);
   H.g.traverse((o) => { if (o.isMesh && o.material.envMap) { o.material.envMap = roomEnvC; o.material.needsUpdate = true; } });
   for (const n of ['HYG_back', 'HYG_body', 'HYG_logo_print', 'HYG_slot', 'HYG_window']) if (NC[n]) { NC[n].material = NC[n].material.clone(); Object.assign(NC[n].material, { colorWrite: false, depthWrite: false }); }
-  if (NC.HYG_towel) NC.HYG_towel.visible = false;
+  if (NC.HYG_towel) NC.HYG_towel.parent?.remove(NC.HYG_towel); // the baked (brownish) sheet goes for good – room switches made it visible again in front of the live paper
   const tab = hySheet(TWL.W, 0.07, H.g, 0, -HY_DIMS.R2[1] / 2 - 0.004, TWL.x, 0.12, Object.assign(HYM_BASE.paper.clone(), { envMap: roomEnvC })); NC.HYG_towel = tab; // the sheet tab that hangs out in the room view
   glowable.push({ k: 'hyginity', o: H.front, base: H.front.material.color.clone(), std: true });
   return H;
@@ -4322,7 +4323,7 @@ enterRoom('lobby'); setLayers({ lobby: true }); jumpToView(R.view);
 function updateBackBtn() { const b = $('roombtn'); if (b) b.classList.toggle('hidden', !(REVIEW_MODE && station && mode === 'close')); }
 function abortStation() { // review: leave the station at once, whatever it is doing
   const k = station; if (!k || mode !== 'close') return;
-  staleUntil = performance.now() + 1e9; // block the rest of the abandoned station until the room is reached
+  staleUntil = performance.now() + 8000; // block the rest of the abandoned station until the room is reached (capped: a stuck flight must never freeze the game)
   stopNarration(); clearMutedSubs(); feedback(null); inviteOn = false; replayHook = null;
   if (curFilm) curFilm();
   let prep = null;
