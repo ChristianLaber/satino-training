@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 const gsap = window.gsap;
@@ -4057,12 +4057,72 @@ async function ctrEnter(fly, review = false) {
   actions([{ label: review ? T.UI_BACK : T.UI_CONTINUE, onClick: back }]);
 }
 
+function deskProps(src) { // crisp replacements for the small desk objects the AI mesh rendered mushy (cut out of desk_ai.glb): keyboard, mouse, mug, webcam, monitor foot, lamp; model units, Blender coordinates
+  const T = 0.1408, P = (x, y, z) => new V3(x, z, -y), add = (geo, mat, at, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.copy(at); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; src.add(m); return m; };
+  const alu = lmat4({ color: '#c8cacc', metalness: 0.85, roughness: 0.32, envMapIntensity: 1.0 }), black = lmat4({ color: '#1c1c1e', metalness: 0.25, roughness: 0.42 });
+  const white = new THREE.MeshPhysicalMaterial({ color: '#f4f4f2', roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.25, envMap: roomEnv4, envMapIntensity: 0.8 });
+  // keyboard: aluminium wedge with low white keys (main block, arrows, numpad) and printed legends
+  { const W = 0.484, D = 0.17, g = new THREE.Group(); g.position.copy(P(-0.039, 0.212, T)); g.rotation.x = -0.055; src.add(g); // front edge low, back raised
+    const base = new THREE.Mesh(new RoundedBoxGeometry(W, 0.009, D, 3, 0.0035), alu); base.position.set(0, 0.0045 + D / 2 * 0.055, 0); base.castShadow = base.receiveShadow = true; g.add(base);
+    const top = 0.009 + D / 2 * 0.055, u = (W - 0.024) / 22.6, rows = [0.75, 1, 1, 1, 1, 1], keys = [];
+    const L = [ // rows back to front: [width in u, legend] per key; '' = no legend; null width = gap
+      [[1, 'esc'], ...'F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12'.split(' ').map((t) => [1, t]), [1, ''], [1, ''], [0.3], [1, ''], [1, ''], [1, ''], [0.3], [1, ''], [1, ''], [1, ''], [1, '']],
+      [...'^ 1 2 3 4 5 6 7 8 9 0 ß ´'.split(' ').map((t) => [1, t]), [2, '⌫'], [0.3], [1, 'fn'], [1, '⇱'], [1, '⇞'], [0.3], [1, 'clr'], [1, '='], [1, '/'], [1, '*']],
+      [[1.5, '⇥'], ...'Q W E R T Z U I O P Ü +'.split(' ').map((t) => [1, t]), [1.5, ''], [0.3], [1, '⌦'], [1, '⇲'], [1, '⇟'], [0.3], [1, '7'], [1, '8'], [1, '9'], [1, '−']],
+      [[1.75, '⇪'], ...'A S D F G H J K L Ö Ä #'.split(' ').map((t) => [1, t]), [1.25, '↩'], [0.3], [3], [0.3], [1, '4'], [1, '5'], [1, '6'], [1, '+']],
+      [[1.25, '⇧'], ...'< Y X C V B N M , . -'.split(' ').map((t) => [1, t]), [2.75, '⇧'], [0.3], [1], [1, '↑'], [1], [0.3], [1, '1'], [1, '2'], [1, '3'], [1, '⌤']],
+      [[1, 'fn'], [1, 'ctrl'], [1.25, '⌥'], [1.5, '⌘'], [6.5, ''], [1.5, '⌘'], [1.25, '⌥'], [1, ''], [0.3], [1, '←'], [1, '↓'], [1, '→'], [0.3], [2, '0'], [1, ','], [1, '⌤']],
+    ];
+    const cv = document.createElement('canvas'), PX = 4096 / W; cv.width = 4096; cv.height = Math.round(D * PX); const cx = cv.getContext('2d'); cx.fillStyle = '#4a4c50'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    let z = -D / 2 + 0.03; // back margin
+    L.forEach((row, ri) => { const h = rows[ri] * u; let x = -W / 2 + 0.012;
+      row.forEach(([w, t]) => { const kw = w * u; if (t !== undefined) {
+          const kg = new RoundedBoxGeometry(kw - 0.0028, 0.0042, h - 0.0028, 2, 0.0012); kg.translate(x + kw / 2, top + 0.0021, z + h / 2); keys.push(kg);
+          if (t) { const fs = (t.length > 2 ? 0.0042 : t.length > 1 ? 0.005 : 0.0062) * PX; cx.font = `500 ${fs}px Helvetica, Arial, sans-serif`; cx.fillText(t, (x + kw / 2 + W / 2) * PX, (z + h / 2 + D / 2) * PX); } }
+        x += kw; });
+      z += h; });
+    const km = new THREE.Mesh(mergeGeometries(keys), lmat4({ color: '#f7f7f5', roughness: 0.55 })); km.castShadow = km.receiveShadow = true; g.add(km);
+    const lt = new THREE.CanvasTexture(cv); lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 16;
+    const lg = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); lg.rotation.x = -Math.PI / 2; lg.position.y = top + 0.0043; g.add(lg); }
+  // mouse: white glossy shell on a thin aluminium foot
+  { const g = new THREE.Group(); g.position.copy(P(0.30, 0.194, T)); src.add(g);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.003, 48), alu); foot.scale.set(0.044, 1, 0.055); foot.position.y = 0.0015; g.add(foot);
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2), white); sh.scale.set(0.045, 0.021, 0.056); sh.position.y = 0.003; sh.castShadow = sh.receiveShadow = true; g.add(sh);
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.0008, 0.0006, 0.03), lmat4({ color: '#9a9a98' })); seam.position.set(0, 0.0238, -0.03); seam.rotation.x = 0.35; g.add(seam); }
+  // mug: white ceramic, coffee inside, handle to the right
+  { const g = new THREE.Group(); g.position.copy(P(0.762, 0.19, T)); src.add(g); const R = 0.054, H = 0.112;
+    const prof = [[0, 0.001], [R * 0.86, 0], [R * 0.97, 0.004], [R, 0.014], [R, H - 0.003], [R - 0.0015, H], [R - 0.0045, H], [R - 0.005, H - 0.004], [R - 0.005, 0.012], [0, 0.011]].map(([r, y]) => new THREE.Vector2(r, y));
+    const mug = new THREE.Mesh(new THREE.LatheGeometry(prof, 72), white); mug.castShadow = mug.receiveShadow = true; g.add(mug);
+    const cof = new THREE.Mesh(new THREE.CircleGeometry(R - 0.005, 48), lmat4({ color: '#2b1a10', roughness: 0.15, envMapIntensity: 1.1 })); cof.rotation.x = -Math.PI / 2; cof.position.y = H * 0.8; g.add(cof);
+    const hd = new THREE.Mesh(new THREE.TorusGeometry(0.029, 0.0065, 20, 40, Math.PI * 1.15), white); hd.rotation.z = -Math.PI / 2 - Math.PI * 0.075; hd.scale.set(1, 1.25, 1); hd.position.set(R - 0.004, H * 0.52, 0); hd.castShadow = true; g.add(hd); }
+  // webcam clipped on the monitor's top edge (top z 0.79, front face y 0.5105)
+  { const g = new THREE.Group(); g.position.copy(P(0, 0.522, 0.79)); src.add(g);
+    const body = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.034, 0.032, 6, 0.014), black); body.position.set(0, 0.022, 0.006); body.castShadow = true; g.add(body);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0022, 12, 40), lmat4({ color: '#0c0c0d', metalness: 0.6, roughness: 0.25 })); ring.position.set(0, 0.022, 0.0225); g.add(ring);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 40), new THREE.MeshPhysicalMaterial({ color: '#05070c', roughness: 0.05, metalness: 0.2, clearcoat: 1, envMap: roomEnv4, envMapIntensity: 1.4 })); lens.position.set(0, 0.022, 0.0223); g.add(lens);
+    const pup = new THREE.Mesh(new THREE.CircleGeometry(0.0035, 24), new THREE.MeshBasicMaterial({ color: '#1a2a4a' })); pup.position.set(0, 0.022, 0.0226); g.add(pup);
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.0013, 16), new THREE.MeshBasicMaterial({ color: '#d8ffe6' })); led.position.set(0.03, 0.022, 0.0224); g.add(led);
+    const clip = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.006, 0.05, 2, 0.002), black); clip.position.set(0, 0.003, -0.012); g.add(clip);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(0.045, 0.06, 0.006, 2, 0.002), black); back.position.set(0, -0.025, -0.036); back.rotation.x = 0.12; g.add(back); }
+  // monitor foot: aluminium plate and the lower part of the column
+  { const plate = add(new RoundedBoxGeometry(0.318, 0.009, 0.226, 4, 0.004), alu, P(-0.001, 0.606, T + 0.0045));
+    const col = add(new RoundedBoxGeometry(0.056, 0.118, 0.042, 4, 0.008), alu, P(0, 0.611, T + 0.009 + 0.059)); }
+  // desk lamp: black base, square pole, flat LED arm (as in the reference)
+  { const g = new THREE.Group(); g.position.copy(P(-0.761, 0.5775, T)); g.rotation.y = -0.876; src.add(g); // base long axis along local x
+    const b = new THREE.Mesh(new RoundedBoxGeometry(0.182, 0.013, 0.088, 4, 0.005), black); b.position.y = 0.0065; b.castShadow = b.receiveShadow = true; g.add(b);
+    const btn = new THREE.Mesh(new THREE.CircleGeometry(0.006, 24), lmat4({ color: '#8a8a8c', metalness: 0.6, roughness: 0.3 })); btn.rotation.x = -Math.PI / 2; btn.position.set(0.055, 0.0131, 0); g.add(btn);
+    const pl = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.43, 0.022, 2, 0.004), black); pl.position.set(-0.07, 0.013 + 0.215, 0); pl.castShadow = true; g.add(pl);
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 24), black); hinge.rotation.x = Math.PI / 2; hinge.position.set(-0.07, 0.445, 0); g.add(hinge);
+    const arm = new THREE.Group(); arm.position.set(-0.07, 0.445, 0); arm.rotation.z = -0.06; g.add(arm);
+    const a = new THREE.Mesh(new RoundedBoxGeometry(0.33, 0.012, 0.036, 3, 0.005), black); a.position.set(0.155, 0, 0); a.castShadow = true; arm.add(a);
+    const ledp = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.024), new THREE.MeshBasicMaterial({ color: '#fff6e8' })); ledp.rotation.x = Math.PI / 2; ledp.position.set(0.19, -0.0062, 0); arm.add(ledp); }
+}
 // ---------- Station 4: the lounge – a video call with a customer (three situations, then the knowledge check) ----------
 const CALL_SIT = [ // customer question, the three answers (B is right), customer reactions
   { q: 'M4_CUST_S1_Q', ok: 1 }, { q: 'M4_CUST_S2_Q', ok: 1 }, { q: 'M4_CUST_S3_Q', ok: 1 },
 ];
 const KC_OK = [0, 2, 4];
-// the workstation for the call (replaces the lounge with sofa and wall TV): AI model from Chris's Higgsfield sheet (Hyper3D Rodin), desk 1.6 m wide, monitor facing into the room
+// the workstation for the call (replaces the lounge with sofa and wall TV): AI model from Chris's Higgsfield sheet (Tripo H3.1; small objects cut out and rebuilt in deskProps), desk 1.6 m wide, monitor facing into the room
 const DESK = await (async () => {
   const src = await aiModel('models/desk_ai.glb'), k = 1.6 / 1.88, g = new THREE.Group(); // model units: desk 1.88 wide, floor at z = -0.741 (Blender)
   src.scale.setScalar(k); g.add(src); g.rotation.y = Math.PI / 2; g.position.copy(b4(0.74, 1.47, 0.741 * k)); scene.add(g);
@@ -4070,6 +4130,8 @@ const DESK = await (async () => {
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.866 * k, 0.49 * k), new THREE.MeshBasicMaterial({ color: '#0d0e10' }));
   scr.position.set(0, 0.527 * k, -0.507 * k); g.add(scr); // three.js local: x = Blender x, y = Blender z, z = -Blender y
   src.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  deskProps(src);
+  const plant = await aiModel('models/plant_ai.glb'); plant.position.set(-0.585, 0.1408, -0.535); plant.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); src.add(plant); // own Higgsfield sheet (Tripo H3.1 multiview, soil repainted brown), pot covers the cut-out footprint
   g.updateMatrixWorld(true); return { g, scr, meshes: [src, scr] };
 })();
 showMeshes(['LNG_']).forEach((m) => { if (!/^LNG_(pot|leaf|stem)/.test(m.name)) m.visible = false; });
