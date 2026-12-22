@@ -4155,6 +4155,23 @@ async function callEnter(fly, review = false) {
   gsap.fromTo(dlg, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, delay: 0.2 });
   gsap.fromTo(call, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.5 });
   if (!review) { await narrate('M4_CALL_01'); if (station !== 'lounge') return; }
+  // the call comes in: incoming-call screen on the monitor with a ring, the call starts when the learner accepts it
+  {
+    const ring = el('div', 'm4ring'), ph = el('div', 'm4rphoto'), btn = el('button', 'm4accept');
+    ring.style.backgroundImage = 'url(video/M4_CUST_poster.jpg)'; ph.style.backgroundImage = 'url(video/M4_CUST_poster.jpg)';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg><span></span>';
+    btn.querySelector('span').textContent = T.M4_CALL_ACCEPT;
+    const box = el('div', 'm4rbox'); box.append(ph, el('div', 'm4rkind', T.M4_CALL_INCOMING), el('b', null, T.M4_CALL_WHO), el('span', null, T.M4_CALL_NAME), btn); ring.append(el('div', 'm4rblur'), box);
+    cust.append(ring); self.style.opacity = 0; hint(T.M4_CALL_Q, T.M4_CALL_RING);
+    let ringing = true; const tone = async () => { // a soft two-note ring, every 2.4 s, silent when the sound is off
+      while (ringing && station === 'lounge') { if (!muted) { try { const a = ac(), t = a.currentTime; for (const [f, d] of [[880, 0], [660, 0.18], [880, 0.6], [660, 0.78]]) { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.12, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.16); o.connect(g).connect(a.destination); o.start(t + d); o.stop(t + d + 0.2); } } catch (e) {} }
+        await sleep(2400); } };
+    tone();
+    await new Promise((res) => { btn.onclick = () => { ringing = false; res(); }; });
+    if (station !== 'lounge') return;
+    gsap.to(ring, { opacity: 0, duration: 0.45, onComplete: () => ring.remove() }); gsap.to(self, { opacity: 1, duration: 0.5, delay: 0.2 });
+    await sleep(500);
+  }
   const say = (text) => { const b = self.querySelector('.m4bubble'); b.textContent = text; gsap.fromTo(b, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35 }); gsap.fromTo(shot, { y: 0 }, { y: -3, duration: 0.25, yoyo: true, repeat: 3 }); };
   for (let i = 0; i < 3; i++) {
     hint(T.M4_CALL_Q, T.M4_CALL_SIT.replace('{i}', String(i + 1)));

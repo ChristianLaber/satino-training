@@ -324,6 +324,16 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 .m4opt b { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #efe8e0; display: flex; align-items: center; justify-content: center; font-size: 19px; }
 .m4opt:hover:not(:disabled), .m4chk:hover:not(:disabled) { border-color: var(--pink); }
 .m4opt.ok, .m4chk.ok { border-color: #2e8b57; background: #e6f2e8; } .m4opt.bad, .m4chk.bad { border-color: #c0392b; background: #fbe9e7; } .m4chk.off { opacity: 0.6; }
+.m4ring { position: absolute; inset: 0; background-size: cover; background-position: center; overflow: hidden; border-radius: inherit; z-index: 3; }
+.m4rblur { position: absolute; inset: -20px; background: inherit; filter: blur(18px) brightness(0.45); }
+.m4rbox { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #fff; text-align: center; }
+.m4rphoto { width: 118px; height: 118px; border-radius: 50%; background-size: 210% auto; background-position: 52% 22%; border: 3px solid rgba(255, 255, 255, 0.9); margin-bottom: 10px; animation: m4pulse 1.6s ease-out infinite; }
+@keyframes m4pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); } 100% { box-shadow: 0 0 0 34px rgba(255, 255, 255, 0); } }
+.m4rkind { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+.m4rbox b { font-size: 24px; } .m4rbox span { font-size: 16px; opacity: 0.85; }
+.m4accept { pointer-events: auto; margin-top: 18px; display: flex; align-items: center; gap: 12px; padding: 15px 32px 15px 22px; border: none; border-radius: 40px; background: #2e8b57; color: #fff; font-family: inherit; font-weight: 700; font-size: 24px; cursor: pointer; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); animation: m4wiggle 2.4s ease-in-out infinite; }
+.m4accept:hover { background: #36a366; }
+@keyframes m4wiggle { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-6deg); } 80% { transform: rotate(6deg); } 85% { transform: rotate(-4deg); } 90% { transform: rotate(3deg); } }
 .m4dlg { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); width: 1240px; display: flex; gap: 24px; align-items: flex-start; background: rgba(16, 18, 22, 0.9); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px; padding: 18px 26px 20px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.38); pointer-events: auto; }
 .m4dlg:has(.m4panel:empty) { display: none; }
 .m4por { flex: none; width: 116px; height: 116px; border-radius: 50%; overflow: hidden; border: 3px solid var(--pink); background: #d9d3cb; }

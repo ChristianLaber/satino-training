@@ -456,5 +456,8 @@
  "M4_LOOP_CTA_LOOK": "Click to look closer",
  "M4_LOOP_CTA_DRAG": "Drag to place",
  "M4_LOOP_ORDER": "Step by step: first place step {n}.",
- "M4_CALL_YOU": "You"
+ "M4_CALL_YOU": "You",
+ "M4_CALL_INCOMING": "Incoming video call",
+ "M4_CALL_ACCEPT": "Accept",
+ "M4_CALL_RING": "A customer is calling – accept the call."
 }
