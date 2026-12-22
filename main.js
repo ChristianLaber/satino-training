@@ -13,6 +13,26 @@ const SHOW_REVIEW_NOTES = true;
 // and a station always starts from the beginning. Set to false before the course goes to learners.
 const REVIEW_MODE = true;
 const $ = (id) => document.getElementById(id);
+// startup downloads all start at once (they used to wait for each other room after room); loadModel and loadTex take them from here
+const PRE_URL = (u) => u;
+const PRE = new Map([
+  'models/archive.glb', 'models/archive_lm.webp', 'models/satino_woman.glb', 'models/satino_man.glb', 'models/lobby.glb', 'models/lobby_lm.webp',
+  'models/satino_brand_video_poster.jpg', 'textures/floor_albedo.webp', 'textures/floor_normal.webp', 'textures/floor_rough.webp', 'textures/wall_albedo.webp', 'textures/wall_normal.webp',
+  'textures/oak_albedo.webp', 'textures/oak_normal.webp', 'textures/oak_rough.webp', 'textures/rug_albedo.webp', 'textures/rug_normal.webp', 'textures/fabric_albedo.webp',
+  'textures/fabric_normal.webp', 'textures/brushed_normal.webp', 'textures/brushed_rough.webp', 'textures/peel_normal.webp', 'textures/concrete_albedo.webp', 'textures/concrete_normal.webp',
+  'textures/concrete_rough.webp', 'textures/satin_rough.webp', 'textures/leaf_paddle_albedo.webp', 'textures/leaf_paddle_normal.webp', 'textures/leaf_narrow_albedo.webp', 'textures/leaf_narrow_normal.webp',
+  'textures/parquet_albedo.webp', 'textures/parquet_normal.webp', 'textures/parquet_rough.webp', 'textures/walnut_albedo.webp', 'textures/walnut_normal.webp', 'textures/walnut_rough.webp',
+  'textures/leather_albedo.webp', 'textures/leather_normal.webp', 'textures/leather_rough.webp', 'textures/wool_albedo.webp', 'textures/wool_normal.webp', 'textures/limestone_albedo.webp',
+  'textures/limestone_normal.webp', 'textures/limestone_rough.webp', 'models/customer.glb', 'models/customer_lm.webp', 'textures/parquet_honey_albedo.webp', 'models/strategy.glb',
+  'models/strategy_lm.webp', 'models/showroom.glb', 'models/showroom_lm.webp', 'models/tx_skip_d.jpg', 'models/tx_skip_r.jpg', 'models/tx_asph_d.jpg',
+  'models/tx_asph_r.jpg', 'models/tx_brick_d.jpg', 'models/tx_brick_n.jpg', 'models/tx_brick_r.jpg', 'models/tx_wtile_d.jpg', 'models/tx_wtile_n.jpg',
+  'models/tx_floor_d.jpg', 'models/tx_floor_n.jpg', 'models/tx_conc_d.jpg', 'models/tx_conc_n.jpg', 'models/tx_wood_d.jpg', 'models/tx_grass_d.jpg',
+  'models/tx_plast_d.jpg', 'models/tx_corr_d.jpg', 'models/mini_truck_ai.glb', 'models/mini_wash_ai.glb', 'models/satino_bin_ai.glb', 'models/mini_hall_ai.glb',
+  'models/mini_yard_ai.glb', 'models/mini_mill_ai.glb', 'models/pod_case.glb', 'models/pod_micro.glb', 'models/pod_hat.glb', 'models/pod_tools.glb',
+  'models/pod_parts.glb', 'models/desk_ai.glb', 'models/plant_ai.glb',
+].map((u) => [u, fetch(PRE_URL(u)).then((r) => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.blob(); })]));
+PRE.forEach((p) => p.catch(() => {})); // a failed prefetch falls back to a normal load
+async function preBlob(url) { const p = PRE.get(url); if (!p) return null; PRE.delete(url); try { return await p; } catch (e) { return null; } }
 const stage = $('stage');
 const T = await (await fetch('texts.json')).json();
 const PINK = '#e1007d';
@@ -171,16 +191,19 @@ const paperTex = canvasTex(1050, 1000, (g, w, h) => {
 // ======================================================================
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
+{ const load = texLoader.loadAsync.bind(texLoader); // textures that were prefetched load from the downloaded file
+  texLoader.loadAsync = async (url) => { const pb = await preBlob(url); if (!pb) return load(url); const o = URL.createObjectURL(pb); try { return await load(o); } finally { URL.revokeObjectURL(o); } }; }
 // models are shipped as JSON with the GLB bytes in base64 (the host serves no .glb files)
 async function loadModel(url) {
+  const pb = await preBlob(url); if (pb) return loader.parseAsync(await pb.arrayBuffer(), '');
   const r = await fetch(url);
   if (!r.ok) throw new Error(`model ${url}: ${r.status}`);
   return loader.parseAsync(await r.arrayBuffer(), '');
 }
 const [roomGltf, lightmap, womanGltf, manGltf, lobbyGltf, lobbyLm, posterTex] = await Promise.all([
-  loadModel('models/archive.glb'), texLoader.loadAsync('models/archive_lm.png'),
+  loadModel('models/archive.glb'), texLoader.loadAsync('models/archive_lm.webp'),
   loadModel('models/satino_woman.glb'), loadModel('models/satino_man.glb'),
-  loadModel('models/lobby.glb'), texLoader.loadAsync('models/lobby_lm.png'), texLoader.loadAsync('models/satino_brand_video_poster.jpg'),
+  loadModel('models/lobby.glb'), texLoader.loadAsync('models/lobby_lm.webp'), texLoader.loadAsync('models/satino_brand_video_poster.jpg'),
 ]);
 for (const t of [lobbyLm, posterTex]) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; }
 lobbyLm.channel = 1;
@@ -1929,7 +1952,7 @@ async function postcardsEnter(fly, review = false) {
 // ======================================================================
 const CX = 8.4; // origin of the room in the house
 const bv = (x, y, z) => new V3(CX + x, z, -y); // Blender (x along the back wall, y along the left wall, z up) -> three.js
-const [custGltf, custLm, ...photoImgs] = await Promise.all([loadModel('models/customer.glb'), texLoader.loadAsync('models/customer_lm.png'),
+const [custGltf, custLm, ...photoImgs] = await Promise.all([loadModel('models/customer.glb'), texLoader.loadAsync('models/customer_lm.webp'),
   ...['hotel', 'office', 'hospital', 'restaurant'].map((n) => loadImg(`textures/photo_${n}.webp`))]);
 custLm.flipY = false; custLm.colorSpace = THREE.SRGBColorSpace; custLm.channel = 1;
 const ENV_BOX_C = { min: new V3(CX, 0, -6), max: new V3(CX + 8, 3, 0), pos: new V3(CX + 4, 1.3, -3) };
@@ -2409,7 +2432,7 @@ async function goToRoom(fromKey, toKey) {
 // ======================================================================
 const C3 = 16.8;
 const bw = (x, y, z) => new V3(C3 + x, z, -y); // Blender -> three.js for this room
-const [stratGltf, stratLm] = await Promise.all([loadModel('models/strategy.glb'), texLoader.loadAsync('models/strategy_lm.png')]);
+const [stratGltf, stratLm] = await Promise.all([loadModel('models/strategy.glb'), texLoader.loadAsync('models/strategy_lm.webp')]);
 stratLm.flipY = false; stratLm.colorSpace = THREE.SRGBColorSpace; stratLm.channel = 1;
 const ENV_BOX_S = { min: new V3(C3, 0, -6), max: new V3(C3 + 8, 3, 0), pos: new V3(C3 + 4, 1.3, -3) };
 const NS = {};
@@ -3261,7 +3284,7 @@ async function moduleEnd3() {
 // ======================================================================
 const C4 = SLOTS[4][0], Y4 = SLOTS[4][1];
 const b4 = (x, y, z) => new V3(C4 + x, Y4 + z, -y); // Blender -> three.js for this room
-const [showGltf, showLm] = await Promise.all([loadModel('models/showroom.glb'), texLoader.loadAsync('models/showroom_lm.png')]);
+const [showGltf, showLm] = await Promise.all([loadModel('models/showroom.glb'), texLoader.loadAsync('models/showroom_lm.webp')]);
 showLm.flipY = false; showLm.colorSpace = THREE.SRGBColorSpace; showLm.channel = 1;
 const ENV_BOX_4 = { min: new V3(C4, Y4, -6), max: new V3(C4 + 8, Y4 + 3, 0), pos: new V3(C4 + 4, Y4 + 1.3, -3) };
 const N4 = {};
