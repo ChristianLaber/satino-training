@@ -4860,7 +4860,7 @@ function drawStu(g, w, h) {
 }
 N5.STU_display.material = basicMap(stuTex); const stuDraw = () => stuTex.userData.redraw(); let stuT = 0;
 const stuTick = () => { const n = performance.now(); if (n - stuT > 45) { stuT = n; stuDraw(); } }; // the moving wave: about 20 pictures a second are enough
-const stuView = () => ({ target: b5(1.72, 5.2, 1.17), dir: new V3(0, 0.50, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.44) });
+const stuView = () => ({ target: b5(1.72, 5.2, 1.24), dir: new V3(0, 0.50, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.54) });
 const airView = () => ({ target: b5(1.72, 5.4, 1.63), dir: new V3(0, 0.24, 1).normalize(), up: UP, dist: 24, fov: fovFor(1.56) }); // part 2: monitor and ON AIR sign
 async function stuEnter(fly, review = false) {
   await fly; if (station !== 'studio') return;
