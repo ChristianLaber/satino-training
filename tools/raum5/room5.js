@@ -371,8 +371,8 @@ async function ltEnter(fly, review = false) {
 }
 
 // ---------- Station 4: the sign wall – six illuminated signs, right or wrong? ----------
-const SIGNS5 = [['Clean&Care', 'Clean&Care', 1], ['Clean & Care', 'Clean&Care', 1], ['GreenGrow', 'GreenGrow', 2], ['Green grow', 'GreenGrow', 2], ['HiCycle', 'HiCycle', 3], ['Hi-Cycle', 'HiCycle', 3]];
-const SG_ORDER = [5, 3, 0, 4, 1, 2]; // mixed, so the two spellings of a pair never follow each other
+const SIGNS5 = [['Clean&Care', 'Clean&Care', 1], ['Clean & Care', 'Clean&Care', 1], ['Green grow', 'GreenGrow', 2], ['GreenGrow', 'GreenGrow', 2], ['HiCycle', 'HiCycle', 3], ['Hi-Cycle', 'HiCycle', 3]];
+const SG_ORDER = [5, 2, 0, 4, 1, 3]; // mixed, so the two spellings of a pair never follow each other
 const align5 = (a, b) => { const out = []; let j = 0; for (let i = 0; i < a.length; i++) { if (j < b.length && a[i].toLowerCase() === b[j].toLowerCase()) out.push(j++); else out.push(-1); } return out; };
 const SG = SIGNS5.map(([wrong, right, rule], i) => {
   const s = { i, wrong, right, rule, ok: wrong === right, on: 0, pink: 0, morph: 0, sub: 0, map: align5(wrong, right), state: 'off' };
@@ -381,7 +381,7 @@ const SG = SIGNS5.map(([wrong, right, rule], i) => {
     const r = g.createRadialGradient(w / 2, h / 2, 60, w / 2, h / 2, w * 0.6); r.addColorStop(0, `rgba(255,255,255,${0.25 * on * (1 - 0.4 * pk)})`); r.addColorStop(1, `rgba(${pk > 0.5 ? '90,0,50' : '190,170,150'},${0.3 * on})`); g.fillStyle = r; g.fillRect(0, 0, w, h);
     if (s.state === 'off') return; g.font = `700 176px ${RH}`; const wa = g.measureText(s.wrong).width, wb = g.measureText(s.right).width, xa = (w - wa) / 2, xb = (w - wb) / 2, m = s.morph, y = h / 2 + 62 - 50 * s.sub, col = `rgba(${mix(29, 255, pk)},${mix(29, 255, pk)},${mix(27, 255, pk)},`;
     for (let q = 0; q < s.wrong.length; q++) { const x = xa + g.measureText(s.wrong.slice(0, q)).width, t = s.map[q]; if (t < 0) { g.fillStyle = col + on * (1 - m) + ')'; g.fillText(s.wrong[q], x, y); continue; } const x2 = xb + g.measureText(s.right.slice(0, t)).width, X = x + (x2 - x) * m; if (s.wrong[q] === s.right[t]) { g.fillStyle = col + on + ')'; g.fillText(s.wrong[q], X, y); } else { g.fillStyle = col + on * (1 - m) + ')'; g.fillText(s.wrong[q], X, y); g.fillStyle = col + on * m + ')'; g.fillText(s.right[t], X, y); } }
-    if (s.sub > 0) { g.fillStyle = col + on * s.sub + ')'; g.font = `500 52px ${RH}`; g.textAlign = 'center'; g.fillText(T['M5_SIGN_R' + s.rule], w / 2, h - 70); g.textAlign = 'left'; }
+    if (s.sub > 0) { g.fillStyle = col + on * s.sub + ')'; g.font = `500 66px ${RH}`; g.textAlign = 'center'; g.fillText(T['M5_SIGN_R' + s.rule], w / 2, h - 70); g.textAlign = 'left'; }
   });
   s.face = N5['SGN_face_' + (i + 1)]; s.face.material = basicMap(s.tex); s.draw = () => s.tex.userData.redraw();
   s.glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.15), new THREE.MeshBasicMaterial({ map: LAMP_POOL, color: PINK, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); s.glow.position.copy(lp(4.86 - 0.72 + 1.44 * (i % 2), 5.955, 2.42 - 0.655 * Math.floor(i / 2))); LIVE5.add(s.glow);
@@ -393,7 +393,7 @@ const BTN5 = [['#2e8b57', -1, 'M5_SIGN_YES'], ['#c8321f', 1, 'M5_SIGN_NO']].map(
   const pts = [[0, 0.046], [0.03, 0.0445], [0.058, 0.038], [0.076, 0.026], [0.084, 0.010], [0.085, 0]].map(([x, y]) => new THREE.Vector2(x, y)).reverse();
   const dome = new THREE.Mesh(new THREE.LatheGeometry(pts, 56), new THREE.MeshPhysicalMaterial({ color: col, emissive: col, emissiveIntensity: 0.25, roughness: 0.25, clearcoat: 0.8, clearcoatRoughness: 0.15, envMap: roomEnv5, envMapIntensity: 0.9, side: THREE.DoubleSide })); g.add(dome);
   const icon = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.075), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, map: texN(256, 256, (c) => { c.strokeStyle = '#fff'; c.lineWidth = 30; c.lineCap = c.lineJoin = 'round'; c.beginPath(); if (i === 0) { c.moveTo(58, 134); c.lineTo(108, 184); c.lineTo(202, 78); } else { c.moveTo(72, 72); c.lineTo(184, 184); c.moveTo(184, 72); c.lineTo(72, 184); } c.stroke(); }) })); icon.rotation.x = -Math.PI / 2; icon.position.y = 0.0475; g.add(icon);
-  const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.40, 0.085), new THREE.MeshBasicMaterial({ transparent: true, map: texN(800, 170, (c, w, h) => { c.fillStyle = '#1d1d1b'; c.font = `700 104px ${RH}`; c.textAlign = 'center'; c.fillText(T[key], w / 2, 120); }) })); lab.position.copy(lp(4.86 + sd * 0.24, 4.8185, 0.62)); LIVE5.add(lab);
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.119), new THREE.MeshBasicMaterial({ transparent: true, map: texN(800, 170, (c, w, h) => { c.fillStyle = '#1d1d1b'; c.font = `700 104px ${RH}`; c.textAlign = 'center'; c.fillText(T[key], w / 2, 120); }) })); lab.position.copy(lp(4.86 + sd * 0.24, 4.8185, 0.665)); LIVE5.add(lab);
   return { g, dome, meshes: [dome, icon, lab], y: g.position.y };
 });
 const press5 = (B) => { keyClick(); gsap.timeline().to(B.g.position, { y: B.y - 0.022, duration: 0.08, ease: 'power2.out' }).to(B.g.position, { y: B.y, duration: 0.3, ease: 'back.out(2)' }); gsap.fromTo(B.dome.material, { emissiveIntensity: 1.3 }, { emissiveIntensity: 0.25, duration: 0.6 }); };
@@ -412,7 +412,7 @@ async function sgEnter(fly, review = false) {
     const s = SG[SG_ORDER[SGS.n]]; hint(T.M5_SIGN_T, T.M5_SIGN_COUNT.replace('{n}', SGS.n + 1)); s.state = 'ask';
     for (const [v, d] of [[0.5, 0.05], [0.1, 0.07], [0.7, 0.06], [0.25, 0.09]]) await s.to({ on: v }, d, 'none'); await s.to({ on: 1 }, 0.5, 'power2.in'); if (!here()) return;
     const yes = await new Promise((res) => { wait = res; }); if (!here()) return; const hit = yes === s.ok;
-    feedback(hit ? T.UI_CORRECT : T.UI_NOT_QUITE, [s.ok ? T.M5_SIGN_OK : T['M5_SIGN_R' + s.rule]], hit ? 'ok' : 'bad');
+    feedback(hit ? T.UI_CORRECT : T.UI_NOT_QUITE, [s.ok ? T.M5_SIGN_OK : T['M5_SIGN_R' + s.rule]], hit ? 'ok' : 'bad'); closeUI.querySelector('.fbcard')?.classList.add('desk5'); // next to the buttons, never over a sign
     if (!s.ok) { for (const [v, d] of [[0.3, 0.05], [0.9, 0.06], [0.2, 0.05], [1, 0.12]]) await s.to({ on: v }, d, 'none'); await s.to({ morph: 1 }, 0.7); }
     await s.to({ pink: 1, sub: s.ok ? 0 : 1 }, 0.6); s.state = 'done'; await sleep(hit ? 900 : 1700); if (!here()) return; feedback(null); SGS.n++;
   }

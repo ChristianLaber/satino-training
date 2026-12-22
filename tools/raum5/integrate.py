@@ -30,5 +30,5 @@ open(R+'main.js','w').write(s); T.update(new)
 t=json.dumps(T,ensure_ascii=False,indent=1); open(R+'texts.json','w').write(t+'\n')
 h=subprocess.check_output(['git','-C',R,'show','f0251df:index.html'],text=True)
 h=h.replace("@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Bold.woff2')","@font-face { font-family: 'Caveat'; src: url('fonts/Caveat-SemiBold.woff2') format('woff2'); font-weight: 600; } /* handwriting on the proof sheet, SIL Open Font License */\n@font-face { font-family: 'Restart Hard'; src: url('fonts/RestartHard-Bold.woff2')",1)
-h=h.replace('#actions { position: absolute;','.sublow:not(:has(#actions button)) #subs { bottom: 48px; }\n#actions { position: absolute;',1); assert '.sublow' in h
+h=h.replace('#actions { position: absolute;','.sublow:not(:has(#actions button)) #subs { bottom: 48px; }\n.fbcard.desk5 { left: 1190px !important; right: auto !important; top: 792px !important; bottom: auto !important; max-width: 420px; }\n#actions { position: absolute;',1); assert '.sublow' in h
 open(R+'index.html','w').write(h); print('pending',len(pend))
