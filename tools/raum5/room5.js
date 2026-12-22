@@ -291,7 +291,7 @@ const SLIDE_DRAW = [
     if (k3 < 1) { logoOn(g, PINK, w / 2, h / 2, 640);
       if (k1 > 0) { g.save(); g.beginPath(); g.rect(0, 0, w * k1, h); g.clip(); g.fillStyle = PINK; g.fillRect(0, 0, w, h); logoOn(g, '#ffffff', w / 2, h / 2, 640); g.restore(); }
       if (k2 > 0) { g.save(); g.beginPath(); g.rect(0, 0, w * k2, h); g.clip(); g.fillStyle = '#e9e9ea'; g.fillRect(0, 0, w, h); logoOn(g, '#0b0c0f', w / 2, h / 2 - 30, 640); g.fillStyle = '#0b0c0f'; g.font = `300 92px ${RH}`; g.textAlign = 'center'; g.fillText('HYGINITY', w / 2, h / 2 + 150); g.textAlign = 'left'; g.restore(); } }
-    if (k3 > 0) { g.globalAlpha = k3; g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); const lw = 560, lh = lw * LOGO_AR, m = 96 * k3, x = w / 2 - lw / 2, y = h / 2 - lh / 2; g.fillStyle = '#ffe3f1'; g.fillRect(x - m, y - m, lw + 2 * m, lh + 2 * m); g.fillStyle = '#ffffff'; g.fillRect(x, y, lw, lh); logoOn(g, PINK, w / 2, h / 2, lw); g.setLineDash([14, 10]); g.lineWidth = 4; g.strokeStyle = PINK; g.strokeRect(x - m, y - m, lw + 2 * m, lh + 2 * m); g.setLineDash([]); g.fillStyle = PINK; g.font = `600 36px ${RH}`; g.textAlign = 'center'; g.fillText(T.M5_LIT_CLEAR, w / 2, y + lh + m + 62); g.textAlign = 'left'; g.globalAlpha = 1; }
+    if (k3 > 0) { g.globalAlpha = k3; g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); const lw = 560, lh = lw * LOGO_AR, m = 96 * k3, x = w / 2 - lw / 2, y = h / 2 - lh / 2; g.fillStyle = '#ffe3f1'; g.fillRect(x - m, y - m, lw + 2 * m, lh + 2 * m); logoOn(g, PINK, w / 2, h / 2, lw); g.setLineDash([14, 10]); g.lineWidth = 4; g.strokeStyle = PINK; g.strokeRect(x - m, y - m, lw + 2 * m, lh + 2 * m); g.setLineDash([]); g.fillStyle = PINK; g.font = `600 36px ${RH}`; g.textAlign = 'center'; g.fillText(T.M5_LIT_CLEAR, w / 2, y + lh + m + 62); g.textAlign = 'left'; g.globalAlpha = 1; }
     if (k4 > 0) { g.globalAlpha = k4; g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); const q = [ramp(f, e, 0.05), ramp(f, cueOf(id, 'a favicon'), 0.05), ramp(f, cueOf(id, 'or a design'), 0.05)];
       g.globalAlpha = k4 * (1 - q[0]); drawS(g, w / 2, h / 2, 380, PINK);
       g.globalAlpha = q[0]; g.fillStyle = PINK; g.beginPath(); g.arc(290, h / 2 - 30, 160, 0, 7); g.fill(); drawS(g, 290, h / 2 - 30, 170, '#fff');
@@ -300,8 +300,10 @@ const SLIDE_DRAW = [
   },
   (g, w, h, f) => { // curve: taken from the dispenser edge (picture from the brand film), then on the billboard with angle and golden ratio
     const id = 'M5_LIT_CURVE', b = cueOf(id, 'It points'), c = cueOf(id, 'and is placed');
-    g.fillStyle = '#000'; g.fillRect(0, 0, w, h); const p = ramp(f, 0.12, 0.35), S = h; g.save(); g.beginPath(); g.rect(0, 0, w, h * p); g.clip(); cover(g, CURVE_IMG1, (w - S) / 2, 0, S, S); g.restore();
-    if (p < 1) { g.save(); g.beginPath(); g.rect(0, 0, w / 2 - 20, h); g.clip(); cover(g, CURVE_IMG1, (w - S) / 2, 0, S, S); g.restore(); }
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h); const p = ramp(f, 0.12, 0.35), S = h, ox = (w - S) / 2, z = S / 800, gd = g.createLinearGradient(ox + 102 * z, 0, ox + 420 * z, 0); gd.addColorStop(0, '#2b2a2f'); gd.addColorStop(0.7, '#3b3a41'); gd.addColorStop(1, '#55535c');
+    g.fillStyle = gd; g.beginPath(); g.moveTo(ox + 102 * z, 66 * z); g.lineTo(ox + 384 * z, 62 * z); g.lineTo(ox + 384 * z, 430 * z); g.bezierCurveTo(ox + 384 * z, 510 * z, ox + 398 * z, 570 * z, ox + 420 * z, 680 * z); g.lineTo(ox + 102 * z, 738 * z); g.closePath(); g.fill(); g.globalCompositeOperation = 'lighten'; // the side view of the black dispenser, lifted a little so its shape reads
+    g.save(); g.beginPath(); g.rect(0, 0, w, h * p); g.clip(); cover(g, CURVE_IMG1, (w - S) / 2, 0, S, S); g.restore();
+    if (p < 1) { g.save(); g.beginPath(); g.rect(0, 0, w / 2 - 20, h); g.clip(); cover(g, CURVE_IMG1, (w - S) / 2, 0, S, S); g.restore(); } g.globalCompositeOperation = 'source-over';
     g.fillStyle = '#fff'; g.font = `600 38px ${RH}`; g.globalAlpha = ramp(f, 0.04); g.fillText(T.M5_LIT_EDGE, w / 2 + 130, 130); g.globalAlpha = 1;
     const k = ramp(f, b); if (k > 0) { g.globalAlpha = k; g.fillStyle = '#f6f6f6'; g.fillRect(0, 0, w, h); cover(g, CURVE_IMG2, 0, 0, w, h);
       const m = w / 1200, X = 416 * m, Y0 = 395 * m, X2 = 505 * m, Y2 = 572 * m, a = ramp(f, b + 0.03, 0.08); // the slanted part of the curve on the billboard
@@ -312,7 +314,7 @@ const SLIDE_DRAW = [
   (g, w, h, f) => { // colour: pink and its tints, then the colours of the product lines fan out one by one
     const id = 'M5_LIT_COLOUR', a = cueOf(id, 'with four'), b = cueOf(id, 'Each product'); g.fillStyle = PINK; g.fillRect(0, 0, w, h); const k = ramp(f, a, 0.12), n = 5;
     for (let i = 1; i < n; i++) { const x0 = w - (w * (n - i) / n) * cl(k * 1.6 - i * 0.12); g.fillStyle = TINTS[i]; g.fillRect(x0, 0, w - x0, h); }
-    g.fillStyle = '#fff'; g.font = `700 52px ${RH}`; g.fillText(T.M5_LIT_PINK, 50, h - 60);
+    g.fillStyle = '#fff'; g.font = `700 52px ${RH}`; T.M5_LIT_PINK.split(' ').forEach((t, i) => g.fillText(t, 40, h - 106 + i * 58));
     LINES5.forEach(([name, col], i) => { const q = ramp(f, Math.max(b, cueOf(id, name + ' is')) - 0.012, 0.035); if (q <= 0) return; const bw = w / 6, y = h * (1 - q); g.fillStyle = col; g.fillRect(i * bw, y, bw + 1, h); g.fillStyle = '#fff'; logoOn(g, '#ffffff', i * bw + bw / 2, y + h * 0.45, bw * 0.72); g.font = `300 ${name.length > 7 ? 34 : 38}px ${RH}`; g.textAlign = 'center'; g.fillText(name, i * bw + bw / 2, y + h * 0.45 + 70); g.textAlign = 'left'; });
   },
   (g, w, h, f) => { // type: Restart Hard, Aptos as the stand-in, then a centred headline in capitals becomes left-aligned upper and lower case
