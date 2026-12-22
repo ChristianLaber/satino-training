@@ -783,10 +783,11 @@ let ORDER = ['book', 'wall', 'typewriter']; // objects of the current room, in t
 const ladderMeshes = objMeshes(['DET_ladder']); for (const m of ladderMeshes) m.material = m.material.clone();
 const charMeshes = () => { const out = []; player?.root.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
 function rememberMat(mt) { if (mt.userData.wasTransparent === undefined) { mt.userData.wasTransparent = mt.transparent; mt.userData.baseOpacity = mt.opacity; } }
+const retire = (m) => { m.visible = false; m.userData.retired = true; }; // baked parts replaced by a newer object: stay hidden for good, also when the house fades every room in
 function fadeMeshes(meshes, to, dur) { // fades to `to` times each material's own opacity (glass stays glass)
   const mats = [...new Set(meshes.flatMap((m) => (Array.isArray(m.material) ? m.material : [m.material])))];
   for (const mt of mats) { rememberMat(mt); if (!mt.transparent) { mt.transparent = true; mt.needsUpdate = true; } }
-  if (to > 0) meshes.forEach((m) => { m.visible = true; });
+  if (to > 0) meshes.forEach((m) => { m.visible = !m.userData.retired; });
   gsap.killTweensOf(mats);
   return new Promise((res) => {
     if (!mats.length) { res(); return; }
@@ -2459,7 +2460,7 @@ function lbox(sx, sy, sz, pos, mat, parent = LIVE3, r = 0) { // size in Blender 
 function lcyl(r, h, pos, mat, parent = LIVE3, seg = 32, open = false) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg, 1, open), mat); m.position.copy(pos); parent.add(m); return m; }
 function lgroup(pos, parent = LIVE3) { const g = new THREE.Group(); g.position.copy(pos); parent.add(g); return g; }
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })(); // fixed seed: every visit looks the same
-for (const n in NS) if (/^VIT\d_towels_/.test(n) || /^JAR_\d$/.test(n) || /^TAB_card_\d/.test(n) || n === 'TAB_tablet') NS[n].visible = false; // replaced by live products and brochures
+for (const n in NS) if (/^VIT\d_towels_/.test(n) || /^JAR_\d$/.test(n) || /^TAB_card_\d/.test(n) || n === 'TAB_tablet') retire(NS[n]); // replaced by live products and brochures
 
 // the paper colour of each line: unbleached, natural, white, high white
 const PAPER3 = ['#d4c09e', '#ece4cc', '#f2f0ea', '#fbfbf9'];
@@ -2722,7 +2723,7 @@ const BASIN = new THREE.Group(); BASIN.position.copy(lp(0.03, 0.78, 0.9)); BASIN
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.16, 0.5), new THREE.MeshBasicMaterial({ map: WALL_SH, transparent: true, depthWrite: false })); sh.position.set(0, -0.15, 0.002); BASIN.add(sh);
 })();
 const BASIN_MESHES = []; BASIN.traverse((o) => { if (o.isMesh && o.material !== HYM.chrome && !o.material.isMeshBasicMaterial) BASIN_MESHES.push(o); });
-for (const n in NS) if (/^HYG3_disp_\d$/.test(n) || /^WRM_(basin|tap|drain|soap|towel)/.test(n)) NS[n].visible = false; // the baked versions are replaced
+for (const n in NS) if (/^HYG3_disp_\d$/.test(n) || /^WRM_(basin|tap|drain|soap|towel)/.test(n)) retire(NS[n]); // the baked versions are replaced
 
 // HYGINITY XL (d2) as single parts for the exploded view: mounting plate, housing, paper, front cover
 const XP = { parts: [], open: false, root: lgroup(lp(0.05, 3.2, 1.6)) };
@@ -2862,7 +2863,7 @@ function sharpBros() { BROS.forEach((g) => { g.userData.print.draw(true); g.user
 
 
 // the six sheets on the strategy board: live, sized to fit inside the frame (the baked cards were too wide for it)
-for (const n in NS) if (/^BRD3_(card|pin)_/.test(n)) NS[n].visible = false;
+for (const n in NS) if (/^BRD3_(card|pin)_/.test(n)) retire(NS[n]);
 const BOARD = (() => { const b = boxOf(NS.BRD3_back), gap = 0.045; return { b, gap, cw: (b.max.x - b.min.x - 4 * gap) / 3, ch: (b.max.y - b.min.y - 3 * gap) / 2, zf: b.max.z }; })();
 const SHEET_ST = [1, 2, 3, 4, 5, 6].map(() => ({ state: 'blank' }));
 const SHEET_SH = canvasTex(128, 160, (g, w, h) => { g.filter = 'blur(10px)'; g.fillStyle = 'rgba(40,25,20,0.55)'; g.fillRect(18, 18, w - 36, h - 36); g.filter = 'none'; }, true); SHEET_SH.userData.crisp = null;
@@ -3388,7 +3389,7 @@ const MAP_C = { x: 3.7, y: 2.95, z: 0.761, r: 0.84 };
 const LOOP_SLOTS = [[-0.36, 0.6], [0.34, 0.38], [-0.26, 0.02], [0.36, -0.3], [-0.1, -0.64]]; // map units (x east, y north) from the centre, north = back of the room
 const LP = { placed: [false, false, false, false, false], drag: null, off: null, insp: null, rot: null, trails: [] };
 const MAP_O = lp(MAP_C.x, MAP_C.y, MAP_C.z); // centre of the table top (room 4 local)
-showGltf.scene.traverse((o) => { if (o.name.startsWith('MAP_projector_2')) o.visible = false; }); // the front projector would stand where the miniatures wait
+showGltf.scene.traverse((o) => { if (o.name.startsWith('MAP_projector_2')) o.traverse(retire); }); // the front projector would stand where the miniatures wait
 const mapL = (mx, my, h = 0) => new V3(MAP_O.x + mx * MAP_C.r, MAP_O.y + h, MAP_O.z - my * MAP_C.r);
 const smoothR = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const texN = (w, h, draw, rep = null) => { const t = canvasTex(w, h, draw, true); t.userData.redraw = t.userData.crisp.redraw; t.userData.crisp = null; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } return t; };
@@ -4141,7 +4142,7 @@ const DESK = await (async () => {
   const plant = await aiModel('models/plant_ai.glb'); plant.position.set(-0.585, 0.1408, -0.535); plant.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); src.add(plant); // own Higgsfield sheet (Tripo H3.1 multiview, soil repainted brown), pot covers the cut-out footprint
   g.updateMatrixWorld(true); return { g, scr, meshes: [src, scr] };
 })();
-showMeshes(['LNG_']).forEach((m) => { if (!/^LNG_(pot|leaf|stem)/.test(m.name)) m.visible = false; });
+showMeshes(['LNG_']).forEach((m) => { if (!/^LNG_(pot|leaf|stem)/.test(m.name)) retire(m); });
 (() => { // the baked room light still carries the lounge: a framed brand print covers the dark patch where the TV hung, a rug the shadow of the side table
   const tv = new THREE.Box3().setFromObject(N4.LNG_screen_bezel), tb = new THREE.Box3().setFromObject(N4.LNG_table_top), c = tv.getCenter(new V3()), sz = tv.getSize(new V3());
   const W = Math.max(sz.z + 0.24, (sz.y + 0.24) * 16 / 9), H = W * 9 / 16, img = posterTex.clone(); img.flipY = true; img.needsUpdate = true;
