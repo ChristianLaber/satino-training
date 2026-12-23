@@ -31,7 +31,9 @@ for k in range(12):
     btn(); pg.wait_for_function("__g.QS.phase==='done'&&__g.QS.fx===1",timeout=30000); r=pg.evaluate("k=>__g.QZ.run.res[k].ok",k); print(k,q['id'],q['type'],r,flush=True); assert r==ok
     tag=(q['type'],ok)
     if tag not in seen: time.sleep(1); S(f'done_{q["type"]}_{"ok" if ok else "bad"}'); seen.add(tag)
-    seen.add(q['type']); btn()
+    seen.add(q['type'])
+    if k==11: S('last')
+    btn()
 pg.wait_for_function("document.querySelector('#actions button')",timeout=60000); time.sleep(.5); S('poster'); btn()
 pg.wait_for_function("__g.station==='printer'&&__g.mode==='close'",timeout=60000); time.sleep(.5)
 pg.wait_for_function("__g.PRT.st==='pass'||__g.PRT.st==='fail'",timeout=60000); time.sleep(.6); S('display')
