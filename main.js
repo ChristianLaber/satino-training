@@ -734,7 +734,7 @@ function renderMutedSubs() {
 function clearMutedSubs() { mutedLines.length = 0; clearTimeout(mutedTimer); $('subs').classList.add('hidden'); }
 // lines re-worded after the department feedback (Dec 2026): until the new ElevenLabs recordings are in, they run as subtitles
 // for their reading time instead of playing the old audio. Remove an id here as soon as its new mp3 is in audio/.
-const PENDING_AUDIO = new Set(['M6_ROOM_01', 'M6_BRF_01', 'M6_TEST_01', 'M6_PASS_01', 'M6_PASS_02', 'M6_FAIL_01', 'M6_FAIL_02', 'M6_FAIL_03', 'M6_RETRY_01', 'M7_ROOM_01', 'M7_CARD_01', 'M7_CARD_02', 'M7_CARD_03', 'M7_END_01', 'M7_END_02']); // room 5: recordings to come
+const PENDING_AUDIO = new Set([]); // room 5: recordings to come
 // lines whose text already stands on a card on the screen: until their recording is in audio/, nothing is played (no doubled subtitle). Remove an id here as soon as its mp3 is there.
 const NOT_RECORDED = new Set([]);
 function narrate(id) {
@@ -5205,6 +5205,7 @@ const qOf = (id) => QUIZ.find((q) => q.id === id);
 const mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const mixed = (n) => { const a = [...Array(n).keys()]; let m = mix(a); for (let i = 0; i < 8 && n > 1 && m.every((v, k) => v === k); i++) m = mix(a); return m; };
 const NEED = 10, TRIES = 4;
+Object.assign(CUE5, {"M6_BRF_01": {"Twelve": 0.0967, "You need": 0.2798, "four attempts": 0.4218, "Allow": 0.5164, "this yellow": 0.7635, "Good luck": 0.9452}, "M7_END_01": {"Hygiene that": 0.7498, "that feels": 0.8257, "feels good": 0.8506, "good.": 0.9117}}); // measured in the recordings (share of the length)
 
 // ---------- the test: 12 of 23 questions, at least two from every room; topics that went wrong last time are always among them ----------
 function newRun() {

@@ -33,7 +33,7 @@ r("async function aiModel(url) {\n  const root = (await loadModel(url)).scene;",
 pend=[k for k in new if re.match(r'M[67]_(ROOM|BRF|TEST|PASS|FAIL|RETRY|CARD|END)_0\d$',k) and not os.path.exists(R+f'audio/{k}.mp3')]
 m=re.search(r"const PENDING_AUDIO = new Set\(\[(.*?)\]\);",s); s=s.replace(m[0],"const PENDING_AUDIO = new Set(["+', '.join(f"'{k}'" for k in pend)+"]);")
 open(R+'main.js','w').write(s)
-T.update(new); T['M0_PLAN_R6']='Design Studio – Knowledge test · about 5 min'; T['M0_PLAN_R7']='Brand Terrace – Completion · about 4 min'
+T.update(new); T['M0_PLAN_02']='Each room ends with a short knowledge check. In the Design Studio you take the final test: twelve questions, and you need eighty per cent to pass. You have four attempts.'; T['M0_PLAN_R6']='Design Studio – Knowledge test · about 5 min'; T['M0_PLAN_R7']='Brand Terrace – Completion · about 4 min'
 open(R+'texts.json','w').write(json.dumps(T,ensure_ascii=False,indent=1)+'\n')
 h=show('index.html'); css=open(S6+'room6.css').read()+open('src/room7.css').read(); a='#actions { position: absolute;'; assert h.count(a)==1; h=h.replace(a,css+a)
 h=h.replace('ROOMS = 23.1','ROOMS = 25.7'); open(R+'index.html','w').write(h); print('pending',len(pend),m[1][:80])
