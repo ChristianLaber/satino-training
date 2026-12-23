@@ -64,6 +64,11 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 .nzrg { position: absolute; pointer-events: none; } .nzrg i { position: absolute; width: 160px; height: 99px; box-sizing: border-box; border: 6px solid var(--pink); border-radius: 50%; transform: translate(-50%, -50%) scale(0.2); opacity: 0; animation: nzring 2.4s ease-out infinite; } .nzrg i:nth-child(2) { animation-delay: 0.8s; } .nzrg i:nth-child(3) { animation-delay: 1.6s; }
 @keyframes nzring { 0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 #note.brf { left: 1330px !important; right: auto !important; top: 600px !important; bottom: auto !important; max-width: 400px; font-size: 20px; }
+/* roof terrace: light text over the evening sky, the postcard, the last picture */
+#stage.sky #walkhint { color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 6px rgba(20, 10, 30, 0.5); }
+.pledge { position: absolute; box-sizing: border-box; background: none; border: 0; outline: none; resize: none; overflow: hidden; padding: 0 4px; margin: 0; color: #2b2f7a; font-family: Caveat, cursive; font-weight: 600; user-select: text; -webkit-user-select: text; }
+.pledge::placeholder { color: #b9aea8; }
+.fin7 { position: absolute; left: 0; right: 0; top: 122px; text-align: center; color: #fff; text-shadow: 0 2px 14px rgba(10, 8, 40, 0.55); } .fin7 h2 { margin: 0 0 12px; font-size: 54px; font-weight: 700; } .fin7 p { margin: 0; font-size: 32px; font-weight: 300; }
 #actions { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); display: flex; gap: 18px; }
 .btn { font-family: inherit; font-weight: 700; font-size: 27px; border: 0; border-radius: 44px; padding: 22px 44px; background: var(--pink); color: #fff; cursor: pointer;
   box-shadow: 0 10px 30px rgba(225, 0, 125, 0.28); display: inline-flex; align-items: center; gap: 12px; transition: transform 0.25s var(--ease), opacity 0.3s; }

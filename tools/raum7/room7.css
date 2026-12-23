@@ -1,0 +1,5 @@
+/* roof terrace: light text over the evening sky, the postcard, the last picture */
+#stage.sky #walkhint { color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 6px rgba(20, 10, 30, 0.5); }
+.pledge { position: absolute; box-sizing: border-box; background: none; border: 0; outline: none; resize: none; overflow: hidden; padding: 0 4px; margin: 0; color: #2b2f7a; font-family: Caveat, cursive; font-weight: 600; user-select: text; -webkit-user-select: text; }
+.pledge::placeholder { color: #b9aea8; }
+.fin7 { position: absolute; left: 0; right: 0; top: 122px; text-align: center; color: #fff; text-shadow: 0 2px 14px rgba(10, 8, 40, 0.55); } .fin7 h2 { margin: 0 0 12px; font-size: 54px; font-weight: 700; } .fin7 p { margin: 0; font-size: 32px; font-weight: 300; }
