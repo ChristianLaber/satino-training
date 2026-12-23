@@ -73,7 +73,8 @@ function speak(id, step = null) {
   const talk = muted ? sleep(read) : narrate(id); if (muted) narrate(id);
   return talk.then(() => { gsap.ticker.remove(tick); if (station === st && step) step(1); });
 }
-const cueOf = (id, word) => Math.max(0, (T[id] || '').indexOf(word)) / (T[id] || ' ').length; // where a word stands in the spoken line
+const CUE5 = {"M5_LIT_LOGO": {"On coloured": 0.1846, "and for HYGINITY": 0.3531, "There is always": 0.4673, "The S can": 0.7198, "a profile": 0.828, "a favicon": 0.8677, "or a design": 0.9256}, "M5_LIT_CURVE": {"It points": 0.5747, "and is placed": 0.7813}, "M5_LIT_COLOUR": {"with four": 0.1543, "Each product": 0.3457, "PureSoft is": 0.4553, "GreenGrow is": 0.5219, "HiCycle is": 0.5869, "HiLine is": 0.6497, "Liquify is": 0.7226, "HYGINITY is": 0.7943}, "M5_LIT_TYPE": {"Where it is": 0.1903, "Text is": 0.601, "and written": 0.6992}}; // measured in the recordings (share of the length)
+const cueOf = (id, word) => CUE5[id]?.[word] ?? Math.max(0, (T[id] || '').indexOf(word)) / (T[id] || ' ').length; // where a word stands in the spoken line
 const ramp = (f, a, w = 0.05) => { const t = Math.max(0, Math.min(1, (f - a) / w)); return t * t * (3 - 2 * t); };
 const uvPx = (mesh, w, h, flipped = false) => { const q = ray.intersectObject(mesh, false)[0]; return q ? [q.uv.x * w, (flipped ? 1 - q.uv.y : q.uv.y) * h] : null; };
 const inBox = (p, r) => p && p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3];

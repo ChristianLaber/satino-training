@@ -732,7 +732,7 @@ function renderMutedSubs() {
 function clearMutedSubs() { mutedLines.length = 0; clearTimeout(mutedTimer); $('subs').classList.add('hidden'); }
 // lines re-worded after the department feedback (Dec 2026): until the new ElevenLabs recordings are in, they run as subtitles
 // for their reading time instead of playing the old audio. Remove an id here as soon as its new mp3 is in audio/.
-const PENDING_AUDIO = new Set(['M5_ROOM_01', 'M5_FILM_01', 'M5_STU_01', 'M5_STU_P1', 'M5_STU_P2', 'M5_STU_P3', 'M5_STU_P4', 'M5_STU_02', 'M5_STU_A', 'M5_STU_B', 'M5_STU_03', 'M5_LIT_01', 'M5_LIT_LOGO', 'M5_LIT_CURVE', 'M5_LIT_COLOUR', 'M5_LIT_TYPE', 'M5_LIT_02', 'M5_SIGN_01', 'M5_SIGN_02', 'M5_PROOF_01', 'M5_PROOF_02', 'M5_END_01']); // room 5: recordings to come
+const PENDING_AUDIO = new Set([]); // room 5: recordings to come
 // lines whose text already stands on a card on the screen: until their recording is in audio/, nothing is played (no doubled subtitle). Remove an id here as soon as its mp3 is there.
 const NOT_RECORDED = new Set([]);
 function narrate(id) {
@@ -4701,7 +4701,8 @@ function speak(id, step = null) {
   const talk = muted ? sleep(read) : narrate(id); if (muted) narrate(id);
   return talk.then(() => { gsap.ticker.remove(tick); if (station === st && step) step(1); });
 }
-const cueOf = (id, word) => Math.max(0, (T[id] || '').indexOf(word)) / (T[id] || ' ').length; // where a word stands in the spoken line
+const CUE5 = {"M5_LIT_LOGO": {"On coloured": 0.1846, "and for HYGINITY": 0.3531, "There is always": 0.4673, "The S can": 0.7198, "a profile": 0.828, "a favicon": 0.8677, "or a design": 0.9256}, "M5_LIT_CURVE": {"It points": 0.5747, "and is placed": 0.7813}, "M5_LIT_COLOUR": {"with four": 0.1543, "Each product": 0.3457, "PureSoft is": 0.4553, "GreenGrow is": 0.5219, "HiCycle is": 0.5869, "HiLine is": 0.6497, "Liquify is": 0.7226, "HYGINITY is": 0.7943}, "M5_LIT_TYPE": {"Where it is": 0.1903, "Text is": 0.601, "and written": 0.6992}}; // measured in the recordings (share of the length)
+const cueOf = (id, word) => CUE5[id]?.[word] ?? Math.max(0, (T[id] || '').indexOf(word)) / (T[id] || ' ').length; // where a word stands in the spoken line
 const ramp = (f, a, w = 0.05) => { const t = Math.max(0, Math.min(1, (f - a) / w)); return t * t * (3 - 2 * t); };
 const uvPx = (mesh, w, h, flipped = false) => { const q = ray.intersectObject(mesh, false)[0]; return q ? [q.uv.x * w, (flipped ? 1 - q.uv.y : q.uv.y) * h] : null; };
 const inBox = (p, r) => p && p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3];
