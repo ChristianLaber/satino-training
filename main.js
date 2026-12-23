@@ -5601,7 +5601,7 @@ const CW7 = 1760, CH7 = 1200, CARDW = 0.44, CARDH = 0.30, PCD = { stamp: 0, turn
 const cardAns = () => (CARD.sel.length ? CARD.sel : REVIEW_MODE ? ['M0_CARD_O1', 'M0_CARD_O2'] : []);
 const pcTexA = texN(CW7, CH7, (g, w, h) => {
   paperFill(g, w, h, '#fffdf8'); g.fillStyle = '#fde3ef'; g.fillRect(0, 0, 520, h); logoOn(g, PINK, 260, 250, 380); g.strokeStyle = '#e9b9cf'; g.lineWidth = 5; g.setLineDash([16, 14]); g.beginPath(); g.moveTo(520, 0); g.lineTo(520, h); g.stroke(); g.setLineDash([]);
-  g.fillStyle = PINK; g.font = '600 92px Caveat'; g.save(); g.translate(78, 960); g.rotate(-0.09); g.fillText('From the lobby', 0, 0); g.restore(); const A = cardAns(); let y = 130; g.fillStyle = '#1d1d1b'; g.font = `700 58px ${RH}`; g.fillText(T.M7_C_Q, 590, y); y += 40;
+  g.fillStyle = PINK; g.font = '600 78px Caveat'; g.save(); g.translate(72, 960); g.rotate(-0.09); g.fillText('From the lobby', 0, 0); g.restore(); const A = cardAns(); let y = 130; g.fillStyle = '#1d1d1b'; g.font = `700 58px ${RH}`; g.fillText(T.M7_C_Q, 590, y); y += 40;
   for (const id of A) { g.fillStyle = '#e9dfd8'; g.fillRect(590, y, w - 670, 3); y += 78; tickMark(g, 618, y - 16, 26); g.fillStyle = '#1d1d1b'; g.font = `600 48px ${RH}`; y = wrapN(g, T[id], w - 760).reduce((v, l) => (g.fillText(l, 672, v), v + 58), y); y += 22; g.fillStyle = PINK; g.font = `700 36px ${RH}`; g.fillText(T.M7_C_NOW, 672, y); y += 52; g.fillStyle = '#4a4a48'; g.font = `400 42px ${RH}`; y = wrapN(g, T['M7_C_N' + id.slice(-1)], w - 760).reduce((v, l) => (g.fillText(l, 672, v), v + 52), y); y += 14; }
 });
 const LINE0 = 430, LINEH = 118;
