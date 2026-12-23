@@ -97,17 +97,20 @@ pinned('last', 0.50, 0.32, 1.17, -0.27, 0.03, (g, w, h) => { paperFill(g, w, h);
 pinned('photo', 0.62, 0.40, -1.13, -0.53, -0.03, (g, w, h) => { paperFill(g, w, h, '#ffffff'); cover(g, CURVE_IMG2, 18, 18, w - 36, h - 36); }, 1000);
 pinned('tints', 0.62, 0.30, -0.36, -0.52, 0.02, (g, w, h) => { paperFill(g, w, h); ['#e1007d', '#f24996', '#fa82b9', '#ffb4d7', '#ffd7eb'].forEach((c, i) => { g.fillStyle = c; g.fillRect(36 + i * 112, 36, 100, 168); }); g.fillStyle = '#2b2628'; g.font = '600 62px Caveat'; g.fillText('Satino Pink + tints', 40, 268); }, 1000);
 pinned('sketch', 0.50, 0.42, 0.33, -0.53, -0.015, (g, w, h) => { paperFill(g, w, h, '#fbf7ee'); pen(g, [[150, 50], [150, 210]], '#55494f', 5); g.strokeStyle = PINK; g.lineWidth = 9; g.beginPath(); g.moveTo(240, 40); g.lineTo(240, 200); g.bezierCurveTo(240, 270, 262, 310, 306, 384); g.stroke(); g.fillStyle = '#2b2628'; g.font = '600 70px Caveat'; g.fillText('23°', 330, 330); }, 1000);
-const brfDraw = () => { BRF_N.c3.tex.userData.redraw(); BRF_N.last.tex.userData.redraw(); BRF_N.last.g.visible = !!QZ.last && !QZ.last.pass; };
+const brfDraw = () => { BRF_N.c3.tex.userData.redraw(); BRF_N.last.tex.userData.redraw(); BRF_N.last.g.visible = !!QZ.last && !QZ.last.pass; brfHang(ROOMS.studio?.done.has('briefing') || QZ.att > 0 || !!QZ.run); };
+const BRF_IDS = ['c1', 'c2', 'c3', 'c4', 'yellow'];
+function brfHang(on) { for (const k of BRF_IDS) { const q = BRF_N[k]; gsap.killTweensOf([q.g.position, q.g.scale, q.g.rotation]); q.g.visible = !!on; q.g.position.set(q.x, q.y, 0); q.g.scale.setScalar(1); q.g.rotation.z = q.rot; } N6.DSK_lbulb.material.color.set(on ? '#fff1d6' : '#a39a90'); } // before the first briefing the notes are not on the board yet and the lamp at the drafting table is off
+function pinUp(id) { const q = BRF_N[id]; if (q.g.visible) return; q.g.visible = true; gsap.fromTo(q.g.position, { x: q.x + 0.10, y: q.y - 0.16, z: 0.42 }, { x: q.x, y: q.y, z: 0, duration: 0.55, ease: 'power3.in' }); gsap.fromTo(q.g.rotation, { z: q.rot - 0.16 }, { z: q.rot, duration: 0.55, ease: 'power2.out' }); gsap.fromTo(q.g.scale, { x: 0.96, y: 0.96 }, { x: 1, y: 1, duration: 0.3, delay: 0.55, ease: 'back.out(3)' }); }
 const brfView = () => ({ target: b6(0.03, 2.35, 1.64), dir: new V3(1, 0.05, 0), up: UP, dist: 24, fov: fovFor(2.26) });
-function lift(id, on) { const q = BRF_N[id]; gsap.killTweensOf([q.g.position, q.g.scale]); gsap.to(q.g.position, { z: on ? 0.05 : 0, duration: 0.45, ease: on ? 'back.out(1.6)' : 'power2.inOut' }); gsap.to(q.g.scale, { x: on ? 1.09 : 1, y: on ? 1.09 : 1, duration: 0.45, ease: on ? 'back.out(1.6)' : 'power2.inOut' }); }
 async function brfEnter(fly, review = false) {
   brfDraw(); await fly; if (station !== 'briefing') return; mode = 'close'; closeClick = null; closeHover = null;
-  const start = async () => { stopNarration(); done.add('briefing'); await leaveObject('briefing'); clickObject('desk'); };
+  const start = async () => { stopNarration(); done.add('briefing'); brfDraw(); await leaveObject('briefing'); clickObject('desk'); };
   const btns = () => actions([{ label: T.UI_BACK, ghost: true, onClick: () => { stopNarration(); done.add('briefing'); leaveObject('briefing'); } }, ...(QZ.passed && !REVIEW_MODE ? [] : [{ label: QZ.run ? T.M6_BRF_ON : T.M6_BRF_GO, onClick: start }])]);
   hint(T.M6_BRF_H, T.M6_BRF_HINT); $('note').classList.add('brf'); if (SHOW_REVIEW_NOTES && !QZ.last) note('TO BE CONFIRMED BY THE DEPARTMENT: the 23 questions, four attempts (slide 33 says two), about five minutes.');
   if (review || QZ.att > 0) { btns(); return; }
-  const C = [['c1', 'Twelve'], ['c2', 'You need'], ['c3', 'four attempts'], ['c4', 'Allow'], ['yellow', 'this yellow'], [null, 'Good luck']]; let at = -1;
-  await speak('M6_BRF_01', (f) => { let n = -1; C.forEach(([, w], i) => { if (f >= cueOf('M6_BRF_01', w)) n = i; }); if (f >= 1) n = C.length - 1; if (n !== at) { if (C[at]?.[0]) lift(C[at][0], false); at = n; if (C[at]?.[0]) lift(C[at][0], true); } });
+  brfHang(false);
+  const C = [['c1', 'Twelve'], ['c2', 'You need'], ['c3', 'four attempts'], ['c4', 'Allow'], ['yellow', 'this yellow'], [null, 'Good luck']]; let at = -1; // every note is pinned up when John mentions it
+  await speak('M6_BRF_01', (f) => { C.forEach(([id, w], i) => { if (id && i > at && f >= cueOf('M6_BRF_01', w) - 0.02) { at = i; pinUp(id); } }); if (f >= 1) BRF_IDS.forEach(pinUp); });
   if (station === 'briefing') btns();
 }
 
@@ -333,20 +336,20 @@ renderer.domElement.addEventListener('pointerdown', () => { if (mode === 'close'
 
 // ---------- room 6 objects ----------
 Object.assign(OBJ, {
-  briefing: { spot: b6(1.35, 2.35, 0), yaw: -Math.PI / 2, meshes: [...studioMeshes(['BRF_']), ...Object.values(BRF_N).map((q) => q.m)], glow: studioMeshes(['BRF_frame', 'BRF_tray']), view: brfView, enter: brfEnter, review: (fly) => brfEnter(fly, true), hide: () => [...charMeshes(), ...studioMeshes(['DSK_', 'STL_', 'PRT_']), ...meshesOf([DSK, PRN])], out: () => { $('note').classList.remove('brf'); Object.keys(BRF_N).forEach((k) => lift(k, false)); } },
+  briefing: { spot: b6(1.35, 2.35, 0), yaw: -Math.PI / 2, meshes: [...studioMeshes(['BRF_']), ...Object.values(BRF_N).map((q) => q.m)], glow: studioMeshes(['BRF_frame', 'BRF_tray']), view: brfView, enter: brfEnter, review: (fly) => brfEnter(fly, true), hide: () => [...charMeshes(), ...studioMeshes(['DSK_', 'STL_', 'PRT_']), ...meshesOf([DSK, PRN])], out: () => { $('note').classList.remove('brf'); brfDraw(); } },
   desk: { spot: b6(4.02, 1.88, 0), yaw: Math.PI, meshes: [...studioMeshes(['DSK_', 'STL_']), qSheet], glow: studioMeshes(['DSK_top', 'DSK_core']), view: dskView, enter: deskEnter, review: (fly) => deskEnter(fly, true), hide: () => [...charMeshes(), ...studioMeshes(['DSK_l', 'DSK_clamp', 'STL_']), ...(PST.view ? deskAll() : [])], out: () => { S5.off?.(); renderer.domElement.style.cursor = 'default'; } },
   printer: { spot: b6(6.42, 0.98, 0), yaw: Math.PI, meshes: [...studioMeshes(['PRT_']), prnSheet], glow: studioMeshes(['PRT_body', 'PRT_cheek']), view: prnView, enter: prnEnter, review: (fly) => prnEnter(fly, true), hide: () => [...charMeshes(), ...(PST.view ? deskAll() : [])], out: () => { PRT.tw?.kill(); PRT.mode = null; } },
 });
 const ORDER6 = ['briefing', 'desk', 'printer'];
 Object.assign(RESET5, { briefing: () => {}, desk: () => {}, printer: () => { if (QZ.last) QZ.last.fresh = !QZ.last.seen; } });
-QS.q = null; qRedraw(); brfDraw();
+QS.q = null; qRedraw();
 addGlowable(ORDER6); makeHalos(ORDER6);
 ROOM_MESHES.studio = meshesOf([studioGltf.scene, doorLight6]);
 LAYERS.studio = scene.children.filter((o) => !o.isLight && !['archive', 'lobby', 'customer', 'strategy', 'showroom', 'story'].some((k) => LAYERS[k].includes(o)) && ![catcher, key.target, bookSpot.target, CH.woman.root, CH.man.root, HOUSE].includes(o));
 ROOMS.studio = { key: 'studio', n: 6, x: C6, y: Y6, nav: NAV_STUDIO, order: ORDER6, done: new Set(), doorOpen: false, endStarted: false, unlocked: false, introPlayed: false,
   view: fitRoomView(C6, 0.88, Y6), doors: studioMeshes(['DOR_']), doorLight: doorLight6, start: [C6 + 6.5, -4.4, -0.7], intro: 'M6_ROOM_01',
   allDone: () => { mode = 'room'; hint(T.UI_DOOR_OPEN); }, exit: () => toNextRoom(), root: studioGltf.scene };
-ROOMS.story.exit = () => goToRoom('story', 'studio');
+ROOMS.story.exit = () => goToRoom('story', 'studio'); brfDraw();
 SLOT_ROOM[6] = 'studio';
 FRAME_HOOKS.push(() => stage.classList.toggle('sublow', !!R && (R.key === 'story' || R.key === 'studio') && mode === 'close'));
 function restoreLook6() { PST.wall = QZ.passed ? Array(12).fill(1) : QZ.last ? QZ.last.res.map((r) => (r.ok ? 1 : 0)) : Array(12).fill(0); wallSet(PST.wall); brfDraw(); if (QZ.last) { PRT.n = QZ.last.n; PRT.st = QZ.last.pass ? 'pass' : 'fail'; dispDraw(); } noteDraw(); }

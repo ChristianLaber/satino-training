@@ -6,5 +6,8 @@ O=dict(lobby=['screen','board','postcards'],archive=['book','wall','typewriter']
 save['room']=r; save['rooms']={k:{'done':o,'unlocked':True,'introPlayed':True,'doorOpen':k!='studio','endStarted':k!='studio'} for k,o in O.items()}
 h.enter(pg,url,save,errs); time.sleep(2); h.shot(pg,f'/tmp/t/x_{r}.png'); print(r,errs)
 if r=='studio':
-    time.sleep(5); h.shot(pg,'/tmp/t/x_room.png'); h.go(pg,'briefing'); pg.wait_for_function("document.querySelectorAll('#actions button').length===2",timeout=60000); time.sleep(1); h.shot(pg,'/tmp/t/x_b3.png')
+    time.sleep(5); h.shot(pg,'/tmp/t/x_room.png'); h.go(pg,'briefing')
+    for i in range(5): time.sleep(2.2); h.shot(pg,f'/tmp/t/y{i}.png')
+    pg.wait_for_function("document.querySelectorAll('#actions button').length===2",timeout=60000); time.sleep(1); h.shot(pg,'/tmp/t/x_b3.png')
+    pg.locator('#actions button').last.click(); pg.wait_for_function("__g.station==='desk'&&__g.mode==='close'",timeout=60000); print('desk [ok]',errs)
 os._exit(0)
