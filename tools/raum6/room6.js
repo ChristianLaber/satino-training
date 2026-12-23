@@ -59,7 +59,7 @@ function newRun() {
 
 // ---------- the poster: twelve pieces, one for every right answer ----------
 const ART = document.createElement('canvas'); ART.width = 2400; ART.height = 1600;
-{ const g = ART.getContext('2d'), w = 2400, h = 1600, sw = (x, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h * 0.44); g.bezierCurveTo(x, h * 0.64, x + 40, h * 0.74, x + 90, h * 0.86); g.lineTo(x + 90 + h * 0.14 * Math.tan(23 * Math.PI / 180), h); g.lineTo(w, h); g.lineTo(w, 0); g.closePath(); g.fill(); };
+{ const g = ART.getContext('2d'), w = 2400, h = 1600, sw = (x, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h * 0.44); g.bezierCurveTo(x, h * 0.64, x + 90 - h * 0.12 * Math.tan(23 * Math.PI / 180), h * 0.74, x + 90, h * 0.86); g.lineTo(x + 90 + h * 0.14 * Math.tan(23 * Math.PI / 180), h); g.lineTo(w, h); g.lineTo(w, 0); g.closePath(); g.fill(); };
   g.fillStyle = PINK; g.fillRect(0, 0, w, h); sw(1484, '#f24996'); sw(1790, '#fa82b9'); sw(2060, '#ffb4d7');
   logoOn(g, '#ffffff', 170 + 520, 470, 1040); g.fillStyle = '#ffffff'; g.font = `700 172px ${RH}`; g.fillText('Hygiene that', 165, 1230); g.fillText('feels good.', 165, 1420); }
 const PST = { k: Array(12).fill(0), now: -1, wall: Array(12).fill(0) }, PSTW = 3.72, PSTH = 2.48, PSTX = 3.36, PSTZ = 1.66;
@@ -260,7 +260,7 @@ function drawEv(g, w, h) {
 }
 const certTex_6 = texN(EVW, EVH + CROP, (g, w, h) => drawCert(g, w, h, CROP));
 function drawCert(g, w, h, crop = 0) {
-  paperFill(g, w, h, '#fffefb'); h -= crop; if (crop) { [[1620, '#ffd7eb'], [1790, '#f24996'], [1930, PINK]].forEach(([x, c]) => { g.fillStyle = c; g.fillRect(x, 0, w - x, crop + 2); }); g.translate(0, crop); } const sw = (x, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h * 0.44); g.bezierCurveTo(x, h * 0.64, x + 40, h * 0.74, x + 90, h * 0.86); g.lineTo(x + 90 + h * 0.14 * Math.tan(23 * Math.PI / 180), h); g.lineTo(w, h); g.lineTo(w, 0); g.closePath(); g.fill(); }; sw(1620, '#ffd7eb'); sw(1790, '#f24996'); sw(1930, PINK);
+  paperFill(g, w, h, '#fffefb'); h -= crop; if (crop) { [[1620, '#ffd7eb'], [1790, '#f24996'], [1930, PINK]].forEach(([x, c]) => { g.fillStyle = c; g.fillRect(x, 0, w - x, crop + 2); }); g.translate(0, crop); } const sw = (x, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h * 0.44); g.bezierCurveTo(x, h * 0.64, x + 90 - h * 0.12 * Math.tan(23 * Math.PI / 180), h * 0.74, x + 90, h * 0.86); g.lineTo(x + 90 + h * 0.14 * Math.tan(23 * Math.PI / 180), h); g.lineTo(w, h); g.lineTo(w, 0); g.closePath(); g.fill(); }; sw(1620, '#ffd7eb'); sw(1790, '#f24996'); sw(1930, PINK);
   logoOn(g, PINK, 130 + 210, 180, 420); g.fillStyle = '#1d1d1b'; g.font = `700 150px ${RH}`; g.fillText(T.M6_C_H, 124, 480); g.fillStyle = PINK; let fs = 108; do { g.font = `700 ${fs}px ${RH}`; fs -= 4; } while (g.measureText(QZ.name || ' ').width > 1400 && fs > 40); g.fillText(QZ.name || '', 128, 680); g.fillStyle = '#d9cdc5'; g.fillRect(130, 716, 1380, 4);
   g.fillStyle = '#1d1d1b'; g.font = `400 52px ${RH}`; g.fillText(T.M6_C_S, 130, 806); g.fillStyle = '#5f5f5e'; g.font = `400 42px ${RH}`; g.fillText(T.M6_C_R.replace('{n}', QZ.last ? QZ.last.n : 12), 130, 878); g.fillText(`${T.M6_C_D}: ${QZ.date || ''}`, 130, 990);
   g.fillStyle = '#fff4d6'; g.strokeStyle = '#e0a800'; g.lineWidth = 5; g.beginPath(); g.roundRect(130, 1150, 1330, 104, 18); g.fill(); g.stroke(); g.fillStyle = '#6b4e00'; g.font = `600 40px ${RH}`; g.fillText(T.M6_C_TBD, 170, 1216);
@@ -321,8 +321,9 @@ async function jumpRoom(k) { // straight into another room, without the walk thr
   mode = 'busy'; updateRing(); keys.clear(); walk.path = []; walk.onArrive = null; hint(null); actions([]); stopNarration(); glowOn = false; R.lastPos = null;
   await fadeVeil(1, 0.35); enterRoom(k); R.unlocked = true; await fadeMeshes(ROOM_MESHES[k], 1, 0.01); setRoomLight(R.root || roomGltf.scene, 1); setLayers({ [k]: true }); jumpToView(R.view); placeChar(player, ...R.start); player.root.visible = true; playAnim(player, 'idle', 0); await sleep(120); await fadeVeil(0, 0.45); mode = 'room'; glowOn = true; updateRing(); R.introPlayed = true;
 }
-async function noteGo(id) { if (mode !== 'room') return; const q = qOf(id); NT.cur = id; noteDraw(); if (R.key !== q.room) await jumpRoom(q.room); hint(T.M6_NT_H, T.M6_NT_GLOW); }
-async function noteBack() { if (mode !== 'room') return; if (QZ.lock) { QZ.lock = false; QZ.att = 0; } brfDraw(); NT.cur = null; if (R.key !== 'studio') await jumpRoom('studio'); noteOff(); done.add('briefing'); done.delete('desk'); done.delete('printer'); saveProgress(); await narrate('M6_RETRY_01'); }
+const noteFree = async () => { if (mode === 'close' && station === 'printer') { stopNarration(); await leaveObject('printer'); } return mode === 'room'; }; // the note already works while the printed sheet is still open
+async function noteGo(id) { if (!(await noteFree())) return; const q = qOf(id); NT.cur = id; noteDraw(); if (R.key !== q.room) await jumpRoom(q.room); hint(T.M6_NT_H, T.M6_NT_GLOW); }
+async function noteBack() { if (!(await noteFree())) return; if (QZ.lock) { QZ.lock = false; QZ.att = 0; } brfDraw(); NT.cur = null; if (R.key !== 'studio') await jumpRoom('studio'); noteOff(); done.add('briefing'); done.delete('desk'); done.delete('printer'); saveProgress(); await narrate('M6_RETRY_01'); }
 ROOMS_BG.noteLeft = (k) => { const N = QZ.note; if (!N?.on || !R) return; let hit = false; for (const it of N.items) { const q = qOf(it.id); if (q.room === R.key && q.st === k && !it.ok) { it.ok = true; hit = true; } } if (hit) { const nx = N.items.find((i) => !i.ok && qOf(i.id).room === R.key); NT.cur = nx ? nx.id : null; noteDraw(); if (N.items.every((i) => i.ok)) setTimeout(() => mode === 'room' && hint(T.M6_NT_H, T.M6_NT_ALL), 1800); } };
 ROOMS_BG.noteTarget = () => { if (!QZ.note?.on || !R || R.key === 'studio') return null; const it = QZ.note.items.find((i) => i.id === NT.cur && qOf(i.id).room === R.key) || QZ.note.items.find((i) => !i.ok && qOf(i.id).room === R.key); return it ? qOf(it.id) : null; };
 ROOMS_BG.noteBlock = (k) => { if (k === 'desk' && QZ.lock) { toast(T.M6_NT_LOCK); return true; } return false; };
@@ -332,7 +333,7 @@ ROOMS_BG.noteOpen = (k) => { if (k === 'vitrines') VT.placed = [true, true, true
 FRAME_HOOKS.push((dt) => {
   const on = !!QZ.note?.on && !!R && !!player && !stageMode && mode !== 'house' && mode !== 'start' && mode !== 'choose' && !houseUI.children.length, close = !!station, prn = station === 'printer', open = on && !NT.min && (!close || prn);
   NT_EL.classList.toggle('hidden', !open); NT_TAB.classList.toggle('hidden', !on || !NT.min || close);
-  const want = open && !close ? -215 : 0; NT.off += (want - NT.off) * (1 - Math.exp(-6 * dt)); if (Math.abs(NT.off) > 0.5) { camera.setViewOffset(1920, 1080, NT.off, 0, 1920, 1080); } else if (camera.view?.enabled) { NT.off = 0; camera.clearViewOffset(); }
+  const want = !open ? 0 : close ? -80 : -215; NT.off += (want - NT.off) * (1 - Math.exp(-6 * dt)); if (Math.abs(NT.off) > 0.5) { camera.setViewOffset(1920, 1080, NT.off, 0, 1920, 1080); } else if (camera.view?.enabled) { NT.off = 0; camera.clearViewOffset(); }
   const q = on ? ROOMS_BG.noteTarget() : null; let p = null;
   if (q && mode === 'room') { const b = (NT.box ??= {})[q.room + q.st] ??= (() => { const x = new THREE.Box3(); for (const m of OBJ[q.st].glow) x.expandByObject(m); return x; })(); p = b.getCenter(new V3()); p.y = b.max.y - Math.min(0.12, (b.max.y - b.min.y) * 0.1); }
   else if (q && mode === 'close' && station === q.st && !NT.seen) p = NT_AT[q.id]?.() || null;

@@ -43,8 +43,13 @@ if WANT>=10:
     with pg.expect_download() as d: pg.locator('#actions button').nth(1).click()
     d.value.save_as('/tmp/t/cert.pdf'); pg.locator('#actions button').first.click(); time.sleep(3); S('review'); pg.wait_for_function("document.querySelectorAll('#actions button').length===3"); btn(); pg.wait_for_function("__g.mode==='room'",timeout=60000); time.sleep(1.5); S('room'); print(pg.evaluate("[__g.R.doorOpen,[...__g.done],__g.QZ.att]"))
 else:
-    time.sleep(3); S('printing'); pg.wait_for_function("document.querySelector('#actions button')",timeout=60000); time.sleep(1); S('eval'); btn(); time.sleep(2); S('note'); pg.wait_for_function("document.querySelector('#actions button')",timeout=60000); btn(); pg.wait_for_function("__g.mode==='room'",timeout=60000); time.sleep(2); S('room6')
+    time.sleep(3); S('printing'); pg.wait_for_function("document.querySelector('#actions button')",timeout=60000); time.sleep(1); S('eval'); btn(); time.sleep(2); S('note')
+    if os.environ.get('JUMP'):
+        pg.locator('.nz .r').nth(0).click(); pg.wait_for_function("__g.mode==='room'&&__g.R.key!=='studio'",timeout=60000); time.sleep(2.5); S('jump'); print('jump',pg.evaluate("[__g.R.key,__g.QZ.note.items.map(i=>i.ok),[...__g.ROOMS.studio.done]]"),errs)
+        pg.locator('.nz .btn2').click(); pg.wait_for_function("__g.mode==='room'&&__g.R.key==='studio'",timeout=60000); time.sleep(1.5); print('back',pg.evaluate("[__g.QZ.note.on,[...__g.done]]"),errs); os._exit(0)
+    pg.wait_for_function("document.querySelector('#actions button')",timeout=60000); btn(); pg.wait_for_function("__g.mode==='room'",timeout=60000); time.sleep(2); S('room6')
     print(pg.evaluate("[__g.QZ.note,__g.QZ.lock,__g.QZ.att,[...__g.done]]"))
+    if os.environ.get('STOP'): os._exit(0)
     seenr=set()
     for i in range(pg.locator('.nz .r').count()):
         it=pg.evaluate("i=>{const q=__g.qOf(__g.QZ.note.items[i].id);return [q.id,q.room,q.st]}",i)
