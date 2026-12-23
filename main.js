@@ -4066,7 +4066,9 @@ async function photoMini(name, { ortho, targetZ, floorZ }) {
   return g;
 }
 // realistic miniatures as real 3D models: AI reconstruction from Chris's Higgsfield reference sheets (Hunyuan3D v3), cleaned in Blender; logos and print are projected from the sharp sheet views (tools/ai_*_fix.py)
-async function aiModel(url) {
+const AI_ONCE = {}; // models used in several rooms are loaded once; every room gets its own copy with its own materials
+async function aiModel(url) { const src = await (AI_ONCE[url] ??= aiLoad(url)), c = src.clone(true), mats = new Map(); c.traverse((o) => { if (o.isMesh) { if (!mats.has(o.material)) mats.set(o.material, o.material.clone()); o.material = mats.get(o.material); } }); return c; }
+async function aiLoad(url) {
   const root = (await loadModel(url)).scene;
   root.traverse((o) => { if (!o.isMesh) return; const m = o.material, dec = /^DEC_/.test(m.name), mir = /^MIRROR/.test(m.name);
     o.material = new THREE.MeshStandardMaterial({ name: m.name, color: m.color, map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, metalnessMap: m.metalnessMap || null,
