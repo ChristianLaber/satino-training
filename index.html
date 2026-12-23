@@ -404,7 +404,7 @@ html, body { margin: 0; height: 100%; background: #f1eeea; overflow: hidden; }
 <script>
 // loading progress from the real sizes of the files that have arrived (START / ROOMS: their total in MB, measured Dec 2026)
 (() => {
-  const START = 10.0, ROOMS = 20.7, L = window.satinoLoad = { mb: 0, base: 0, on: true, finished: false }, bar = document.querySelector('#loading .bar'), pct = document.querySelector('#loading .pct');
+  const START = 10.0, ROOMS = 23.1, L = window.satinoLoad = { mb: 0, base: 0, on: true, finished: false }, bar = document.querySelector('#loading .bar'), pct = document.querySelector('#loading .pct');
   L.rooms = () => (L.finished ? 1 : Math.min(0.98, Math.max(0, (L.mb - L.base) / ROOMS)));
   L.started = () => { L.on = false; L.base = L.mb; };
   const show = () => { if (!L.on) return; const p = Math.min(0.97, L.mb / START); bar.style.setProperty('--p', p); pct.textContent = 'Loading … ' + Math.round(p * 100) + ' %'; };
