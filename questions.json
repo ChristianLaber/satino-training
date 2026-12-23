@@ -1,0 +1,438 @@
+[
+ {
+  "id": "1.1",
+  "room": "archive",
+  "st": "wall",
+  "type": "one",
+  "t": "Our claim",
+  "q": "A colleague in France wants to print our claim on a French brochure. What do you recommend?",
+  "c": [
+   0
+  ],
+  "o": [
+   "Use the English claim: Hygiene that feels good.",
+   "Translate the claim into French so that everyone understands it.",
+   "Print the English claim with a French translation underneath."
+  ],
+  "x": "Our claim is always used in English, in every country and in every language version. It is never translated."
+ },
+ {
+  "id": "1.2",
+  "room": "archive",
+  "st": "wall",
+  "type": "many",
+  "t": "Our mission",
+  "q": "Which two terms describe how Satino approaches hygiene?",
+  "c": [
+   0,
+   1
+  ],
+  "o": [
+   "Holistic",
+   "Customer-oriented",
+   "Low-priced",
+   "Limited to Germany"
+  ],
+  "x": "Satino thinks of hygiene as a whole system and builds it around what the customer needs."
+ },
+ {
+  "id": "1.3",
+  "room": "archive",
+  "st": "book",
+  "type": "match",
+  "t": "From two companies to one brand",
+  "q": "How did Satino become one brand? Match each period to its brands.",
+  "c": [],
+  "o": [
+   "WEPA Professional and Van Houtum, two companies with two ranges",
+   "Satino by WEPA and BlackSatino, side by side",
+   "Satino, one brand with one clear portfolio"
+  ],
+  "x": "BlackSatino became part of Satino at the end of 2025. One brand is easier for customers to understand and easier for us to explain.",
+  "l": [
+   "Until 2020",
+   "2020 to 2025",
+   "From 2026"
+  ],
+  "fix": 1
+ },
+ {
+  "id": "1.4",
+  "room": "archive",
+  "st": "wall",
+  "type": "one",
+  "t": "Our positioning",
+  "q": "What does “everything from a single brand” mean at Satino?",
+  "c": [
+   1
+  ],
+  "o": [
+   "Hygiene paper in many different qualities, sizes and packaging units.",
+   "Hygiene paper, soaps, disinfectants, dispensers, accessories and services.",
+   "Paper and dispensers from Satino, soaps and services from other brands."
+  ],
+  "x": "Satino covers the whole washroom: from hygiene paper to soaps, disinfectants, dispensers and accessories, as well as complementary services."
+ },
+ {
+  "id": "2.1",
+  "room": "customer",
+  "st": "pillars",
+  "type": "many",
+  "t": "Our four pillars",
+  "q": "Which four terms are the pillars of our brand?",
+  "c": [
+   0,
+   1,
+   2,
+   3
+  ],
+  "o": [
+   "Excellence",
+   "Professional hygiene",
+   "Inspiring experience",
+   "Responsibility",
+   "Speed",
+   "Tradition"
+  ],
+  "x": "Excellence, professional hygiene, inspiring experience and responsibility carry Satino. Speed matters in service and Satino has a history, but neither is one of our pillars."
+ },
+ {
+  "id": "2.2",
+  "room": "customer",
+  "st": "case",
+  "type": "match",
+  "t": "Examples for our pillars",
+  "q": "Which pillar is behind each example?",
+  "c": [],
+  "o": [
+   "Excellence",
+   "Professional hygiene",
+   "Inspiring experience",
+   "Responsibility"
+  ],
+  "x": "Our pillars are more than words. You can see them in our products and services.",
+  "l": [
+   "Red Dot and German Design Award for HYGINITY",
+   "Dermatologically tested, also for sensitive skin",
+   "Dispensers that are child’s play to use",
+   "The paper return loop closes"
+  ]
+ },
+ {
+  "id": "2.3",
+  "room": "customer",
+  "st": "pillars",
+  "type": "one",
+  "t": "Sustainability as a pillar",
+  "q": "“Sustainability embedded in every step.” Which pillar does this describe?",
+  "c": [
+   3
+  ],
+  "o": [
+   "Excellence",
+   "Professional hygiene",
+   "Inspiring experience",
+   "Responsibility"
+  ],
+  "x": "Responsibility stands for our commitment towards all stakeholders, with sustainability embedded in every step."
+ },
+ {
+  "id": "2.4",
+  "room": "customer",
+  "st": "hyginity",
+  "type": "one",
+  "t": "How modern HYGINITY is",
+  "q": "A customer asks how modern HYGINITY really is. Which fact can you give them?",
+  "c": [
+   1
+  ],
+  "o": [
+   "50 customers voted it the most popular dispenser range.",
+   "250 industry experts rated it the most modern dispenser range.",
+   "1,000 cleaning staff rated it the most robust dispenser range."
+  ],
+  "x": "In a study by Accenture Industry X from 2024, 250 industry experts rated HYGINITY as the most modern dispenser range on the market."
+ },
+ {
+  "id": "3.1",
+  "room": "strategy",
+  "st": "table",
+  "type": "one",
+  "t": "Which line replaces Prestige?",
+  "q": "Which product line replaces Satino Prestige?",
+  "c": [
+   2
+  ],
+  "o": [
+   "PureSoft",
+   "HiCycle",
+   "HiLine",
+   "GreenGrow"
+  ],
+  "x": "HiLine replaces Satino Prestige: high whiteness, fresh fibre and hybrid."
+ },
+ {
+  "id": "3.2",
+  "room": "strategy",
+  "st": "vitrines",
+  "type": "match",
+  "t": "Raw materials of our lines",
+  "q": "Which raw material is each product line made of?",
+  "c": [],
+  "o": [
+   "used cardboard, unbleached",
+   "miscanthus grass from Western Europe",
+   "recycled fibres, bleached",
+   "fresh fibre and hybrid"
+  ],
+  "x": "Four lines, each with its own raw material and its own colour. That makes it easy for customers to find their way.",
+  "l": [
+   "PureSoft",
+   "GreenGrow",
+   "HiCycle",
+   "HiLine"
+  ]
+ },
+ {
+  "id": "3.3",
+  "room": "strategy",
+  "st": "table",
+  "type": "one",
+  "t": "A regional raw material",
+  "q": "“A regional raw material is important to us.” Which line do you recommend?",
+  "c": [
+   3
+  ],
+  "o": [
+   "PureSoft",
+   "HiCycle",
+   "HiLine",
+   "GreenGrow"
+  ],
+  "x": "GreenGrow is made from miscanthus grass from Western Europe and produced with 100 % green electricity."
+ },
+ {
+  "id": "3.4",
+  "room": "strategy",
+  "st": "dispwall",
+  "type": "many",
+  "t": "HYGINITY dispensers",
+  "q": "Which three statements about HYGINITY are true?",
+  "c": [
+   0,
+   1,
+   2
+  ],
+  "o": [
+   "The dispensers click into the mounting plate without tools.",
+   "One universal key fits the whole series.",
+   "The black dispensers are made of recycled plastic.",
+   "Every dispenser size needs its own mounting plate.",
+   "The housing combines several different plastics."
+  ],
+  "x": "One mounting plate, one universal key and a tool-free click system make HYGINITY easy to handle. The housing is a mono-material, so it can be recycled."
+ },
+ {
+  "id": "3.5",
+  "room": "strategy",
+  "st": "washroom",
+  "type": "one",
+  "t": "The four areas of our range",
+  "q": "Which four areas make up our range?",
+  "c": [
+   2
+  ],
+  "o": [
+   "Hygiene paper, cleaning machines, dispensers and accessories, services",
+   "Hygiene paper, soaps and disinfection, workwear, services",
+   "Hygiene paper, soaps and disinfection, dispensers and accessories, services"
+  ],
+  "x": "Four areas, one brand. That is what makes Satino a complete solution."
+ },
+ {
+  "id": "4.1",
+  "room": "showroom",
+  "st": "services",
+  "type": "match",
+  "t": "Which service helps?",
+  "q": "Four customers, four needs. Which service helps?",
+  "c": [],
+  "o": [
+   "Spare parts shop",
+   "Installation service",
+   "Hygiene consulting",
+   "Satino Services"
+  ],
+  "x": "Satino offers six services on top of dispensers and paper. Listen first, then offer the right one.",
+  "l": [
+   "“One of our dispensers was vandalised.”",
+   "“We have no time to mount forty dispensers.”",
+   "“We need scientific hygiene expertise.”",
+   "“Our used paper towels should become new paper.”"
+  ]
+ },
+ {
+  "id": "4.2",
+  "room": "showroom",
+  "st": "maptable",
+  "type": "order",
+  "t": "The paper towel cycle",
+  "q": "What happens to a used paper towel? Put the five steps in the right order.",
+  "c": [],
+  "o": [
+   "Paper towels are used in the washroom",
+   "They are disposed of separately",
+   "Collection in dedicated containers",
+   "Transport to WEPA as raw material",
+   "New hygiene paper comes back"
+  ],
+  "x": "The cycle closes: used paper towels become new hygiene paper."
+ },
+ {
+  "id": "4.3",
+  "room": "showroom",
+  "st": "lounge",
+  "type": "one",
+  "t": "Less residual waste",
+  "q": "“We want to reduce our residual waste measurably.” What do you suggest?",
+  "c": [
+   1
+  ],
+  "o": [
+   "A cheaper hygiene paper with less packaging",
+   "Paper return plus dispensers with a stub roll function",
+   "A larger order quantity to save deliveries"
+  ],
+  "x": "Used paper towels no longer end up in residual waste, because they become new hygiene paper. The stub roll function makes sure that every roll is used up completely."
+ },
+ {
+  "id": "4.4",
+  "room": "showroom",
+  "st": "counter",
+  "type": "one",
+  "t": "What the customer gains",
+  "q": "Which sentence tells the customer what they gain?",
+  "c": [
+   1
+  ],
+  "o": [
+   "One key fits the whole HYGINITY series.",
+   "Your staff need just one key, so everything goes faster.",
+   "The key has a patented 3-way locking system."
+  ],
+  "x": "The other two sentences describe features. A benefit says what the customer gains."
+ },
+ {
+  "id": "4.5",
+  "room": "showroom",
+  "st": "lounge",
+  "type": "one",
+  "t": "Asking the right question first",
+  "q": "A school tells you that its dispensers keep getting damaged. What do you do first?",
+  "c": [
+   2
+  ],
+  "o": [
+   "I recommend the most robust dispenser series in our range.",
+   "I offer a discount on the next order of dispensers.",
+   "I ask what exactly breaks, then show the spare parts shop."
+  ],
+  "x": "If you ask first, you can offer the right solution. Thanks to the modular design, the school replaces one part instead of the whole dispenser."
+ },
+ {
+  "id": "5.1",
+  "room": "story",
+  "st": "studio",
+  "type": "one",
+  "t": "How Satino sounds",
+  "q": "Which sentence sounds like Satino?",
+  "c": [
+   1
+  ],
+  "o": [
+   "HiCycle is the perfect solution for the highest demands.",
+   "HiCycle is made from recycled fibres and comes in two whiteness levels.",
+   "With HiCycle, you are always on the safe side."
+  ],
+  "x": "Facts, not opinions. The other two sentences are clichés that could describe any product."
+ },
+ {
+  "id": "5.2",
+  "room": "story",
+  "st": "signs",
+  "type": "many",
+  "t": "Spelling our names",
+  "q": "Which three names are spelled correctly?",
+  "c": [
+   0,
+   1,
+   2
+  ],
+  "o": [
+   "Clean&Care",
+   "GreenGrow",
+   "HiLine",
+   "Pure Soft",
+   "Hi-Cycle"
+  ],
+  "x": "Our product lines are always one word with a second capital letter: PureSoft and HiCycle. Clean&Care is written without spaces around the ampersand."
+ },
+ {
+  "id": "5.3",
+  "room": "story",
+  "st": "lighttable",
+  "type": "one",
+  "t": "The Satino Curve",
+  "q": "Which statement about the Satino Curve is correct?",
+  "c": [
+   1
+  ],
+  "o": [
+   "It comes from the letter S in our logo and points upwards at 45 degrees.",
+   "It comes from the shape of our HYGINITY dispensers and points upwards at 23 degrees.",
+   "It comes from the shape of a paper roll and points downwards at 23 degrees."
+  ],
+  "x": "The Satino Curve is our central design element. It is derived from the shape of the HYGINITY dispensers and placed in the golden ratio.",
+  "slide": "CURVE"
+ },
+ {
+  "id": "5.4",
+  "room": "story",
+  "st": "lighttable",
+  "type": "one",
+  "t": "Our typeface",
+  "q": "You are preparing a presentation, but Restart Hard is not available in PowerPoint. Which typeface do you use?",
+  "c": [
+   2
+  ],
+  "o": [
+   "Arial",
+   "Calibri",
+   "Aptos",
+   "Times New Roman"
+  ],
+  "x": "Our typeface is Restart Hard. Where it is not available, for example in PowerPoint or Word, we use Aptos.",
+  "slide": "TYPE"
+ },
+ {
+  "id": "5.5",
+  "room": "story",
+  "st": "lighttable",
+  "type": "match",
+  "t": "Versions of our logo",
+  "q": "Which version of the logo do you use where?",
+  "c": [],
+  "o": [
+   "pink",
+   "white",
+   "black"
+  ],
+  "x": "The Satino logo is pink as a rule. White is used on coloured backgrounds and photos, black for HYGINITY.",
+  "l": [
+   "As a rule",
+   "On coloured backgrounds and photos",
+   "For HYGINITY"
+  ],
+  "slide": "LOGO"
+ }
+]
